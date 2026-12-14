@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/SDK1175/MHXXRecomp/releases/latest"><img src="https://img.shields.io/github/v/release/SDK1175/MHXXRecomp?style=flat-square&label=release&labelColor=1d1e22&color=c58a2e" alt="최신 릴리스"></a>
-  <img src="https://img.shields.io/badge/platform-Windows-c58a2e?style=flat-square&labelColor=1d1e22" alt="Windows">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-c58a2e?style=flat-square&labelColor=1d1e22" alt="Windows | macOS">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c58a2e?style=flat-square&labelColor=1d1e22" alt="MIT"></a>
   <a href="https://github.com/morerokk/MHGURecomp"><img src="https://img.shields.io/badge/based%20on-MHGU%20Recomp-1d1e22?style=flat-square" alt="MHGU Recomp 기반"></a>
   <a href="https://mhxx-port-report.duckdns.org"><img src="https://img.shields.io/badge/%EC%A0%9C%EB%B3%B4-%EC%82%AC%EC%9D%B4%ED%8A%B8-c58a2e?style=flat-square&labelColor=1d1e22" alt="제보 사이트"></a>
@@ -42,6 +42,24 @@ MHXX Recomp는 [MHGU Recomp](https://github.com/morerokk/MHGURecomp)를 포크�
 4. **게임 시작**.
 
 자세한 사용법은 **[플레이 매뉴얼](docs/manual.md)** 을 보세요. 조작, 설정, 고해상도 텍스처, 문제 해결이 정리되어 있습니다.
+
+## macOS (Apple Silicon)
+
+> 이 포크(`macos` 브랜치)에만 있는 **실험적** 맥 지원입니다. 빌드는 되지만 아직 실제 게임 플레이로 검증하지 않았습니다.
+
+[MHGU Recomp의 macOS 포트](https://github.com/mhvuze/MHGURecomp/tree/macos)를 옮겨 왔습니다. 게임 코드는 Apple Silicon용으로
+컴파일되고(에뮬레이터·Rosetta 없음), 그래픽은 Vulkan을 MoltenVK로 Metal 위에서 돌립니다. 맥용 릴리스는 없어서 직접 빌드해야
+합니다:
+
+```bash
+brew install cmake pkgconf vulkan-headers molten-vk
+make macos-deps                      # SDL3, Vulkan 로더, shaderc, FFmpeg (처음 한 번)
+make gen GAME=/path/to/game          # exefs/, romfs/ (1.5.1 업데이트가 합쳐진 것)
+make app GAME=/path/to/game          # app/MHXXRecomp.app
+```
+
+런처는 Windows 전용이라, 게임 파일은 `exefs`·`romfs` 폴더로 준비해야 합니다. 설정·세이브·모드(한글패치)는
+`~/Library/Application Support/MHXXRecomp/`에 있습니다. 자세한 내용: **[docs/MACOS.md](docs/MACOS.md)**
 
 ## 필요 사양
 
