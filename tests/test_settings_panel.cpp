@@ -4,6 +4,8 @@
 #include "app_actions.h"
 #include "overlay.h"
 #include "modorder.h"
+#include "net/net.h"
+#include "voice.h"
 #include "imgui_internal.h"
 #include <SDL3/SDL.h>
 #include <cassert>
@@ -16,14 +18,10 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
-#if defined(__ANDROID__) || defined(__APPLE__)
-static const int BATTERY_ROW = 1;  // (show.battery, between show.fps and fps)
-#else
-static const int BATTERY_ROW = 0;
-#endif
 static int requested;
 extern "C" const char *g_game_dir = "obj/settings-test/game";  // (modorder.c compares archives with the game's)
 extern "C" void ui_request_action(bool restart) { requested = restart ? 2 : 1; }
+extern "C" void ui_request_exit_to_launcher(void) { requested = 20; }
 extern "C" bool ui_action_failed(void) { return false; }
 static int import_requested;
 static const char *picked_folder;  // (what the folder picker "chose": ui_take_picked_folder hands it out once)
@@ -34,8 +32,19 @@ extern "C" int ui_take_picked_folder(char *out, size_t size) {
     picked_folder = nullptr;
     return 4;
 }
-extern "C" int ldn_hub_status(const char *, const char *, int *, int *) { return 0; }
-extern "C" void ldn_hub_check(const char *, const char *) {}
+extern "C" int ldn_hub_status(const char *, const char *, bool, int *, int *) { return 0; }
+extern "C" void ldn_hub_check(const char *, const char *, bool) {}
+// No connected controller, other players or audio devices in the panel test.
+extern "C" int host_pad_layout(void) { return -1; }
+extern "C" int ldn_players(uint32_t *, char (*)[33], int) { return 0; }
+static bool testing_mic;
+extern "C" void voice_test(bool on) { testing_mic = on; }
+extern "C" bool voice_test_on(void) { return testing_mic; }
+extern "C" float voice_mic_level(void) { return 0; }
+extern "C" const char *voice_error(void) { return ""; }
+extern "C" void voice_preview(int, int) {}
+extern "C" int voice_player_volume(uint32_t) { return 100; }
+extern "C" void voice_set_player_volume(uint32_t, int) {}
 // (cheats.c: two cheats, a master code and one that can be turned off)
 static bool cheat_on[2] = {true, true};
 extern "C" int cheats_count(void) { return 2; }
@@ -114,6 +123,16 @@ static void down(int n = 1) {
     while (n--)
         press(ImGuiKey_GamepadDpadDown);
 }
+// Row counts vary with the platform, voice settings and available features.
+static void down_to(const char *name) {
+    const auto &nav = ImGui::GetCurrentContext()->NavId;
+    for (int step = 0; step < 64 && nav != id(name); ++step) {
+        ImGuiID before = nav;
+        down();
+        if (nav == before) break;
+    }
+    selected(name);
+}
 static void tab() { press(ImGuiKey_GamepadR1); }
 static void back() { press(ImGuiKey_GamepadFaceRight); }
 static void confirm() { press(ImGuiKey_GamepadFaceDown); }
@@ -169,9 +188,11 @@ int main() {
     down(2);
     selected("display.width");
     confirm();
+    selected("key.0");
+    back();
     selected("display.width");
     assert(opened && !settings_panel_confirming() &&
-           !settings_panel_dirty()); // Numeric activation never opens an editor.
+           !settings_panel_dirty()); // Cancelling numeric input leaves the value alone.
     press(ImGuiKey_GamepadDpadRight);
     assert(settings_panel_dirty());
     back();
@@ -186,7 +207,12 @@ int main() {
     io.AddKeyEvent(ImGuiKey_GamepadR1, true);
     idle(35);
     selected("volume");  // (Audio first)
-    down(3);  // (mutebg, show.fps, fps)
+    down_to("show.fps");
+#if defined(__ANDROID__) || defined(__APPLE__)
+    down();
+    selected("show.battery");
+#endif
+    down();
     selected("fps");
     io.AddKeyEvent(ImGuiKey_GamepadR1, false);
     idle();
@@ -203,8 +229,7 @@ int main() {
     confirm();
     assert(config_editable().fps == 91);
     press(ImGuiKey_Home);
-    down(3);
-    selected("fps");
+    down_to("fps");
     confirm();
     selected("choice.2");  // (91 is none of them: the one below)
     press(ImGuiKey_GamepadDpadUp);
@@ -214,7 +239,7 @@ int main() {
     confirm();
     assert(config_editable().fps == 60);
     press(ImGuiKey_Home);
-    down(3);
+    down_to("fps");
     confirm();
     selected("choice.1");
     back();  // (Back closes the dropdown, nothing changed)
@@ -224,8 +249,7 @@ int main() {
     selected("face");
     // The Keybinds submenu: a key chosen for B, then a mouse button as its second; the recomp's own keys refused
     press(ImGuiKey_Home);
-    down(4);  // (background, combo, mouse, keybinds)
-    selected("keybinds");
+    down_to("keybinds");
     confirm();
     selected("bind.0");  // (past the section's title)
     down(6);             // (past the Buttons title)
@@ -257,7 +281,7 @@ int main() {
     confirm();
     assert(config_live_bind(BIND_B, 0) == SDL_SCANCODE_G && config_live_bind(BIND_B, 1) == KEY_MOUSE + SDL_BUTTON_MIDDLE);
     press(ImGuiKey_Home);
-    down(4);
+    down_to("keybinds");
     confirm();
     press(ImGuiKey_End);
     press(ImGuiKey_GamepadDpadUp);
@@ -274,9 +298,8 @@ int main() {
     selected("face");
     tab();
     tab();
-    selected("sync");  // (the Hub heading first)
-    down(3);
-    selected("hp.0");
+    selected("village");  // (small monster sync is unavailable in MHXX)
+    down_to("hp.0");
     tab();
     selected("mod.Aaa");
     // The Mods tab: the conflict scan runs on another thread; Aaa and Bbb both replace a.bin
@@ -374,6 +397,8 @@ int main() {
     tab();
     selected("volume");
     confirm();
+    selected("key.0");
+    back();
     selected("volume");
     press(ImGuiKey_GamepadDpadLeft);
     assert(settings_panel_dirty());
@@ -427,6 +452,8 @@ int main() {
     tab();
     selected("port");
     confirm();
+    selected("key.0");
+    back();
     selected("port");
     press(ImGuiKey_GamepadDpadRight);
     assert(settings_panel_dirty());
@@ -473,7 +500,8 @@ int main() {
     settings_panel_request_close();
     idle();
     selected("dialog.cancel");
-    down();
+    press(ImGuiKey_GamepadDpadUp);
+    selected("dialog.yes");
     confirm();
     assert(requested == 1);
     back();
@@ -506,8 +534,7 @@ int main() {
     press(ImGuiKey_Home);
     selected("language");
     // Save folder (PC): Choose folder opens the system's picker, whose folder lands in the draft; Save keeps it
-    down(8);  // (theme, scale, detach, menu.confirm, icons, confirm.exit, updates, bonus)
-    selected("bonus");
+    down_to("bonus");
     down();
     selected("save.location");
     down();
@@ -527,15 +554,15 @@ int main() {
     assert(!strcmp(config_editable().save_location, "/games/MHGU saves"));
     { Config saved = config_editable(); assert(config_restart_required(&saved)); }
     press(ImGuiKey_Home);
-    down(11);
-    selected("save.location.reset");
+    down_to("save.location.reset");
     confirm();
     press(ImGuiKey_End);
     press(ImGuiKey_GamepadDpadUp);
     confirm();
     assert(!config_editable().save_location[0]);
     press(ImGuiKey_Home);
-    down(11);  // (Use the default folder: disabled again, skipped)
+    down_to("save.location.pick");
+    down();  // (Use the default folder: disabled again, skipped)
     selected("restart");
     confirm();
     selected("dialog.cancel");
@@ -563,10 +590,9 @@ int main() {
     press(ImGuiKey_GamepadL1);
     press(ImGuiKey_GamepadL1);
     press(ImGuiKey_GamepadL1);  // (Cheats, Mods, Misc)
-    selected("sync");  // (the Hub heading first)
-    down(3);
-    selected("hp.0");
-    down(5);
+    selected("village");  // (small monster sync is unavailable in MHXX)
+    down_to("hp.0");
+    down_to("hp.advanced");
     confirm();
     idle();
     assert(w->Pos.y == top);
@@ -601,8 +627,7 @@ int main() {
     press(ImGuiKey_GamepadL1);
     press(ImGuiKey_GamepadL1);
     selected("volume");
-    down(11);  // (mutebg, show.fps, fps, vsync, prewarm, msaa, fxaa, fxaamode, drawdist, smooth, fsr)
-    selected("fsr");
+    down_to("fsr");
     confirm();
     assert(settings_panel_dirty());
     down();
@@ -626,6 +651,7 @@ int main() {
     idle(20);
     float pinned_bottom = pinned_content_bottom();
     float pinned_top = pinned_content_top();
+    assert(pinned_bottom - pinned_top >= 2 * 2.1f * w->FontRefSize);  // Room for two rows at 200% scale.
     press(ImGuiKey_End);
     idle(40);
     selected("reset");

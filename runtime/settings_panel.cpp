@@ -1261,7 +1261,7 @@ std::vector<Row> main_rows() {
             names.push_back(tr("Custom"));
             add_choice(
                 r, "aspect", "Aspect ratio", sel, names,
-                [n](int v) {
+                [](int v) {
                     s.aspect_custom = v == n + 1;
                     if (s.aspect_custom) {
                         if (!s.draft.aspect_ratio) s.draft.aspect_ratio = 16.f / 9;
@@ -1307,7 +1307,7 @@ std::vector<Row> main_rows() {
             k.activate = []() { capture(-2, false); };
             r.push_back(std::move(k));
             add_choice(r, "voice.button", "Talk button", c.talk_button,
-                       {tr("None"), tr("Share / Capture"), "Paddle 1", "Paddle 2", "Paddle 3", "Paddle 4", tr("Touchpad"),
+                       {tr("None"), tr("Share / Capture"), tr("Paddle 1"), tr("Paddle 2"), tr("Paddle 3"), tr("Paddle 4"), tr("Touchpad"),
                         tr("Back / View"), tr("Left stick click"), tr("Right stick click")},
                        [](int v) { c.talk_button = v; }, ini("TalkButton"));
         }
@@ -1414,7 +1414,7 @@ std::vector<Row> main_rows() {
                ini("DrawDistance"));
         if (c.draw_distance == 0)
             r.back().value = tr("No limit");
-        add_choice(r, "aniso", "Anisotropic filtering", c.anisotropy, {tr("Game"), "2x", "4x", "8x", "16x"},
+        add_choice(r, "aniso", "Anisotropic filtering", c.anisotropy, {tr("Game default"), "2x", "4x", "8x", "16x"},
                    [](int v) { s.draft.anisotropy = v; }, ini("Anisotropy"));
         add_bool(r, "smooth", "Smooth gradients", &c.smooth_gradients, ini("SmoothGradients"));
         add_bool(r, "texdump", "Dump textures", &c.texture_dump, ini("TextureDump"));
@@ -1613,7 +1613,11 @@ std::vector<Row> main_rows() {
         header(r, "save.header", tr("Save data"));
         text(r, "save.location", "Save folder", c.save_location, sizeof c.save_location,
              *c.save_location ? c.save_location : tr("Default folder"), ini("SaveLocation"));
+#ifdef __APPLE__
+        r.back().help = tr("Choose the folder that holds save_0, then save and restart. If save_0 is missing or empty, the game copies your default save there. If the copy fails, it keeps using the default folder.");
+#else
         r.back().help = tr("Where the save is kept (the folder that holds save_0), for example on another drive or in a folder you sync. Type a path, or use Choose folder. Press Save, then restart the game. Your current save is not moved: copy the save_0 folder there first.");
+#endif
         action(r, "save.location.pick", tr("Choose folder"), []() { ui_request_import(4); });
         r.back().help = tr("Opens your system's folder picker to choose the save folder.");
         action(r, "save.location.reset", tr("Use the default folder"), []() { s.draft.save_location[0] = 0; },
@@ -2638,7 +2642,12 @@ void settings_panel(bool *open) {
             if (r.id == id)
                 help = text;
         }
-        s.help_height = tallest;
+        // On small screens at high interface scales a long hint could leave no
+        // room at all between the tabs and the footer. Reserve two rows.
+        float max_height = sized ? s.custom_size.y : vp->WorkSize.y - 2 * margin;
+        float room = max_height - s.header_bottom - 5 * ImGui::GetFontSize() - guides.height -
+                     ImGui::GetStyle().WindowPadding.y - 3 * spacing;
+        s.help_height = room >= ImGui::GetFontSize() ? std::min(tallest, room) : 0;
     } else
         s.help_height = 0;
     if (s.command != Command::None) {
@@ -2696,9 +2705,13 @@ void settings_panel(bool *open) {
         draw->AddRectFilled(ImVec2(x0, help_top - spacing), ImVec2(x1, guide_top),
                             ImGui::GetColorU32(ImGuiCol_WindowBg) | IM_COL32_A_MASK);
         draw->AddLine(ImVec2(x0 + pad, help_top), ImVec2(x1 - pad, help_top), look.divider);
-        if (!help.empty())
-            draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(x0 + pad, help_top + spacing),
+        if (!help.empty()) {
+            float size = ImGui::GetFontSize();
+            while (size > 1 && ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, help_wrap, help.c_str()).y > help_area - 2 * spacing)
+                size -= 1;
+            draw->AddText(ImGui::GetFont(), size, ImVec2(x0 + pad, help_top + spacing),
                           look.text_dim, help.c_str(), nullptr, help_wrap);
+        }
     }
     if (pinned_guides && s.view == View::Main)
         draw_guides(window, guides, guide_top);

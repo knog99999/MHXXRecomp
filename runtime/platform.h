@@ -53,6 +53,8 @@ _Noreturn void plat_hard_exit(int code);
 void plat_standalone(void);
 #ifdef __APPLE__
 bool plat_in_app_bundle(void);  // running from a macOS .app (runtime/platform/darwin.c)
+// Seed an empty save location from the default one. On failure keep using the original.
+bool plat_prepare_save(const char *from, const char *to);
 // The game code library for an app: its own (beside the executable), or the one built from the game files in
 // game_dir on this Mac, building it first when there is none for this runtime (runtime/platform/darwin_gamecode.m).
 // false: not there (the player cancelled, or the build failed: they were told).
