@@ -113,7 +113,11 @@ static struct {
 static bool load_curl(char *error, size_t size) {
     static int loaded;  // 1 yes, -1 no
     if (loaded) return loaded > 0 || (snprintf(error, size, "libcurl not found (install curl)"), false);
+#ifdef __APPLE__
+    const char *names[] = {"/usr/lib/libcurl.4.dylib"};  // (macOS's own)
+#else
     const char *names[] = {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl.so"};
+#endif
     void *h = NULL;
     for (size_t i = 0; !h && i < sizeof names / sizeof *names; i++) h = dlopen(names[i], RTLD_NOW | RTLD_LOCAL);
     loaded = -1;

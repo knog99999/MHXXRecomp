@@ -389,13 +389,16 @@ static void forge_style(ImGuiStyle &style) {  // Forge's own (source/forge/graph
 
 // Hangul for the Korean settings menu ([Application] Language = Korean): a font with it merged into the menu's, its
 // glyphs loaded as they are drawn (ImGui 1.92). fonts/menu.ttf in the game folder (any .ttf / .otf / .ttc), else the
-// system's: Malgun Gothic on Windows, Noto Sans CJK or Nanum Gothic on Linux and Android. None found: Hangul shows
-// as boxes (the log says so).
+// system's: Malgun Gothic on Windows, Apple SD Gothic Neo on macOS, Noto Sans CJK or Nanum Gothic on Linux and
+// Android. None found: Hangul shows as boxes (the log says so).
 static const char *korean_font(void) {
     static const char *const paths[] = {
         "fonts/menu.ttf", "fonts/menu.otf", "fonts/menu.ttc",
 #ifdef _WIN32
         nullptr,  // (%WINDIR%\Fonts\malgun.ttf, below)
+#elif defined(__APPLE__)
+        "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+        "/System/Library/Fonts/Supplemental/AppleGothic.ttf",
 #else
         "/system/fonts/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -641,7 +644,7 @@ static void draw_fps(uint64_t now) {
         ms = n ? (now - t0) / 1e6f / n : 0;
         t0 = now, f0 = frames;
     }
-#ifdef __ANDROID__  // (a phone's battery: the Android tab's setting)
+#if defined(__ANDROID__) || defined(__APPLE__)  // (a phone's or a Mac laptop's battery)
     int battery = config_show_battery();
 #else
     int battery = BATTERY_OFF;

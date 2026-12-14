@@ -251,7 +251,12 @@ static const char DEFAULT_INI[] =
     "; Default: Off\n"
     "ShowFPS = Off\n"
     "\n"
+#ifdef __APPLE__
+    "; Mac laptops: show the battery's charge (in percent) in the same box as the frame rate, or in a box of its own.\n"
+    "; Nothing shows on a Mac without a battery\n"
+#else
     "; Android only: show the battery's charge (in percent) in the same box as the frame rate, or in a box of its own\n"
+#endif
     "; Off, WithFPS, ByItself\n"
     "; Default: Off\n"
     "ShowBattery = Off\n"
@@ -272,6 +277,9 @@ static const char DEFAULT_INI[] =
     "\n"
     "; Translate all of the game's shaders in the background at startup, so fewer things are drawn black the first time\n"
     "; they appear. The first start does this in about 20 seconds while the logos play; it needs about 340 MB in the cache folder.\n"
+#ifdef __APPLE__
+    "; On the Mac each shader is also prepared for Metal in the background, a few minutes after the first start.\n"
+#endif
     "; Default: On\n"
     "ShaderPrewarm = On\n"
     "\n"
@@ -558,15 +566,24 @@ static const char DEFAULT_INI[] =
     "; Default: On\n"
     "UpdateNotice = On\n"
     "\n"
+#ifndef __APPLE__
     "; What the launcher does when it starts: check GitHub for a newer release and ask (with its patch notes) before\n"
     "; installing it, install it without asking, or not check. Starting the game itself never checks or updates.\n"
     "; Ask, Auto, Off\n"
     "; Default: Ask\n"
     "Updates = Ask\n"
     "\n"
+#endif
+#ifdef __APPLE__
+    "; The folder the save is kept in (the one that holds save_0), for example in iCloud Drive or on another drive.\n"
+    "; Write the path as it is (spaces and ~ included, no backslashes).\n"
+    "; Empty: the default (~/Library/Application Support/MHXXRecomp/save).\n"
+    "; A folder with no save in it gets a copy of the current one. Takes effect at the next start\n"
+#else
     "; PC only. The folder the save is kept in (the one that holds save_0), for example on another drive or in a synced\n"
     "; folder. Empty: the default (%APPDATA%\\MHXXRecomp\\save on Windows, ~/.local/share/MHXXRecomp/save on Linux).\n"
     "; Your save is not moved: copy save_0 there yourself. Takes effect at the next start\n"
+#endif
     "SaveLocation =\n"
     "\n"
     "[Android]\n"
@@ -1193,8 +1210,10 @@ void config_load(void) {
     render_auto = !g_config.render_w;
     config_store_loaded(&g_config);
     const SDL_DisplayMode *dm = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
-    // (in pixels: on a scaled Wayland desktop, SDL's size is the logical one, 1280x800 at density 2 on a 2560x1600 screen)
-    desktop_w = dm ? (int)lround(dm->w * dm->pixel_density) : 1920, desktop_h = dm ? (int)lround(dm->h * dm->pixel_density) : 1080;
+    // (in pixels: a mode's size is in points where pixel_density is above 1, as on a Retina Mac or a scaled Wayland
+    // desktop, 1280x800 at density 2 on a 2560x1600 screen)
+    float density = dm && dm->pixel_density > 0.0f ? dm->pixel_density : 1.0f;
+    desktop_w = dm ? (int)lround(dm->w * density) : 1920, desktop_h = dm ? (int)lround(dm->h * density) : 1080;
     if (!g_config.width) g_config.width = desktop_w, g_config.height = desktop_h;
 
     const char *e = getenv("MHGU_WINDOW");

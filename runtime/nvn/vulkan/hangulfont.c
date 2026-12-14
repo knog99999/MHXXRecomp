@@ -39,9 +39,16 @@
 #include "imgui/imstb_truetype.h"
 #pragma GCC diagnostic pop
 
-__asm__(".pushsection .rodata\n.balign 16\n.globl mhxx_paperlogy_ttf\nmhxx_paperlogy_ttf:\n"
-        ".incbin \"third_party/paperlogy/Paperlogy-5Medium.ttf\"\n.globl mhxx_paperlogy_ttf_end\nmhxx_paperlogy_ttf_end:\n"
-        ".popsection");
+#ifdef __APPLE__  // (Mach-O: its own section names, and C symbols carry a leading underscore)
+#define EMBED_SECTION "__DATA,__const"
+#define EMBED_SYM "_"
+#else
+#define EMBED_SECTION ".rodata"
+#define EMBED_SYM ""
+#endif
+__asm__(".pushsection " EMBED_SECTION "\n.balign 16\n.globl " EMBED_SYM "mhxx_paperlogy_ttf\n" EMBED_SYM "mhxx_paperlogy_ttf:\n"
+        ".incbin \"third_party/paperlogy/Paperlogy-5Medium.ttf\"\n.globl " EMBED_SYM "mhxx_paperlogy_ttf_end\n" EMBED_SYM
+        "mhxx_paperlogy_ttf_end:\n.popsection");
 extern const unsigned char mhxx_paperlogy_ttf[], mhxx_paperlogy_ttf_end[];
 
 #define ARC_TEX 0x241f5debu

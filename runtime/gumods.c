@@ -43,8 +43,15 @@
 #define ALIGN 0x8000u
 #define MAX_PATH_LEN 1200
 
-__asm__(".pushsection .rodata\n.balign 16\n.globl mhxx_gu140_idx\nmhxx_gu140_idx:\n"
-        ".incbin \"extras/gu140.idx\"\n.globl mhxx_gu140_idx_end\nmhxx_gu140_idx_end:\n.popsection");
+#ifdef __APPLE__  // (Mach-O: its own section names, and C symbols carry a leading underscore)
+#define EMBED_SECTION "__DATA,__const"
+#define EMBED_SYM "_"
+#else
+#define EMBED_SECTION ".rodata"
+#define EMBED_SYM ""
+#endif
+__asm__(".pushsection " EMBED_SECTION "\n.balign 16\n.globl " EMBED_SYM "mhxx_gu140_idx\n" EMBED_SYM "mhxx_gu140_idx:\n"
+        ".incbin \"extras/gu140.idx\"\n.globl " EMBED_SYM "mhxx_gu140_idx_end\n" EMBED_SYM "mhxx_gu140_idx_end:\n.popsection");
 extern const unsigned char mhxx_gu140_idx[], mhxx_gu140_idx_end[];
 
 static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }

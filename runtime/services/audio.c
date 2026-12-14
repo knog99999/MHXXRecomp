@@ -1528,13 +1528,24 @@ static void request_update(Renderer *r, IpcReq *req, IpcResp *resp) {
     (void)resp;
 }
 
+// SDL_InitSubSystem(SDL_INIT_AUDIO) (both services call this). macOS: 256-frame device periods instead of SDL's 1024
+// at 48 kHz: SDL's CoreAudio queue holds 3 of those (64 ms) and the renderer keeps 2 more queued ahead of it (pacing),
+// about 105 ms in all, on top of the device's own (~150 ms more for AirPods). At 256 it is about 50 ms.
+// SDL_AUDIO_DEVICE_SAMPLE_FRAMES in the environment still wins (a hint set at normal priority yields to it).
+static bool audio_start(void) {
+#ifdef SDL_PLATFORM_MACOS
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "256");
+#endif
+    return SDL_InitSubSystem(SDL_INIT_AUDIO);
+}
+
 static void renderer_open_output(Renderer *r) {
     if (getenv("MHGU_AUDIO_WAV")) {
         r->wav = fopen(getenv("MHGU_AUDIO_WAV"), "wb");
         if (r->wav) wav_header(r->wav, 0);
     }
     if (getenv("MHGU_NO_AUDIO") && strcmp(getenv("MHGU_NO_AUDIO"), "0")) return;
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) { LOG("[audren] SDL audio init failed: %s\n", SDL_GetError()); return; }
+    if (!audio_start()) { LOG("[audren] SDL audio init failed: %s\n", SDL_GetError()); return; }
     SDL_AudioSpec spec = {SDL_AUDIO_F32, 2, (int)r->sample_rate};
     r->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
     if (!r->stream) { LOG("[audren] SDL audio open failed: %s\n", SDL_GetError()); return; }
@@ -1827,7 +1838,7 @@ SERVICE("audout:u", audout_u) {
         pthread_mutex_init(&a->lock, NULL);
         a->event = kernel_create_event_pair(&a->ev_w, &a->ev_r);
         if (getenv("MHGU_AUDOUT_WAV")) a->wav = fopen(getenv("MHGU_AUDOUT_WAV"), "wb");
-        if (!(getenv("MHGU_NO_AUDIO") && strcmp(getenv("MHGU_NO_AUDIO"), "0")) && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        if (!(getenv("MHGU_NO_AUDIO") && strcmp(getenv("MHGU_NO_AUDIO"), "0")) && audio_start()) {
             SDL_AudioSpec spec = {SDL_AUDIO_S16, (int)a->channels, (int)a->rate};
             a->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
             if (a->stream) {

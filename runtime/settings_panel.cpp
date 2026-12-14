@@ -1353,7 +1353,7 @@ std::vector<Row> main_rows() {
         }
         header(r, "graphics.header", tr("Graphics"));
         add_bool(r, "show.fps", "FPS counter", &c.show_fps, ini("ShowFPS"));
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__APPLE__)
         add_choice(r, "show.battery", "Battery indicator", c.show_battery, {tr("Off"), tr("With FPS counter"), tr("By itself")},
                    [](int v) { c.show_battery = v; }, ini("ShowBattery"));
         r.back().help = tr("The battery's charge, in the FPS counter's box or in a box of its own (drag it like the FPS counter).");
@@ -1618,7 +1618,11 @@ std::vector<Row> main_rows() {
         r.back().help = tr("Opens your system's folder picker to choose the save folder.");
         action(r, "save.location.reset", tr("Use the default folder"), []() { s.draft.save_location[0] = 0; },
                *c.save_location != 0);
+#ifdef __APPLE__
+        r.back().help = tr("Keeps the save in the default folder again (~/Library/Application Support/MHXXRecomp/save) after Save and a restart. The save in the other folder is left where it is.");
+#else
         r.back().help = tr("Keeps the save in the default folder again (%APPDATA%\\MHXXRecomp\\save on Windows, ~/.local/share/MHXXRecomp/save on Linux) after Save and a restart. The save in the other folder is left where it is.");
+#endif
 #endif
         break;
 #ifdef __ANDROID__

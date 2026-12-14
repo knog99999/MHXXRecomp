@@ -45,9 +45,10 @@ typedef struct {
                             // after flip_y: keys without it hash as before - shader caches stay valid.)
     uint32_t vs_out_mask;   // fragment: varyings the vertex shader provides
     uint8_t glsl;           // emit Vulkan GLSL (see the contract above) instead of MSL
-    uint8_t alpha_func;     // fragment (GLSL): NVN's fixed-function alpha test on color target 0 (NVNalphaFunc 1..7;
-                            // 0 / 8 = always): `uniform AlphaRef { vec4 alpha_ref; }` at binding ALPHA_REF_BUFFER_INDEX,
-                            // fragments failing `c0.a <func> alpha_ref.x` are discarded
+    uint8_t alpha_func;     // fragment (GLSL), with alpha_coverage only: NVN's fixed-function alpha test on color target 0
+                            // (NVNalphaFunc 1..7) as sample coverage. Otherwise the test's function is the specialization
+                            // constant 0 of every fragment program writing target 0 as float (0: none), against
+                            // `uniform AlphaRef { vec4 alpha_ref; }` at binding ALPHA_REF_BUFFER_INDEX
     uint8_t alpha_coverage; // fragment (GLSL), MSAA: the alpha test (< <= > >=) as sample coverage of this many samples
                             // (gl_SampleMask from how far c0.a is past the reference, over a pixel's alpha change), for
                             // smooth cut-out edges. (In the padding: keys without it hash as before.)
@@ -94,6 +95,9 @@ typedef struct {
 #define GMAP_MAX 16  // ranges in the table (GMap { uvec4 gmap[GMAP_MAX + 1]; }: [i] = addr lo, addr hi, size, word offset;
                      // [GMAP_MAX].x = count)
 extern uint64_t maxwell_gmem_base, maxwell_gmem_size;
+// true (exec.c, under MoltenVK): NVN's alpha test as the specialization constant 0 of one program (ShaderKey
+// alpha_func: its MSAA coverage form only); false: a program per alpha function (ShaderKey alpha_func), as before
+extern bool maxwell_alpha_spec;
 // Debug: when translating the shader whose code starts at maxwell_dbg_code, output register
 // maxwell_dbg_reg as captured after the instruction at maxwell_dbg_pc (greyscale, all targets).
 extern const uint8_t *maxwell_dbg_code;

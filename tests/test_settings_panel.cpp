@@ -16,6 +16,11 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#if defined(__ANDROID__) || defined(__APPLE__)
+static const int BATTERY_ROW = 1;  // (show.battery, between show.fps and fps)
+#else
+static const int BATTERY_ROW = 0;
+#endif
 static int requested;
 extern "C" const char *g_game_dir = "obj/settings-test/game";  // (modorder.c compares archives with the game's)
 extern "C" void ui_request_action(bool restart) { requested = restart ? 2 : 1; }
