@@ -56,6 +56,31 @@ make -j10 GAME=/path/to/game       # build/mhgurecomp, build/mhgugame.dylib, bui
 `SaveLocation`은 `save_0`의 상위 폴더입니다. 저장 후 재시작하면 새 위치에 `save_0`이 없거나 비어 있을 때 기본 폴더의
 세이브를 복사합니다. 기존 세이브는 덮어쓰지 않습니다. 복사에 실패하면 기본 폴더를 계속 사용하며 로그에 기록합니다.
 
+### 선택 사항 — 게임 안의 무기·방어구 이름 한글화
+
+덥크 한글패치의 장비명이 일본어로 남아 있고 영문판(MHGU)용 한글패치의 장비 번역을 가지고 있다면
+아래 도구로 별도 모드를 만들 수 있습니다. 장비 이름만 바뀌고 설명은 덥크 패치의 내용을 유지합니다.
+각 패치의 파일은 직접 준비하세요. 도구는 패치를 다운로드하지 않습니다.
+
+다음은 앱의 한글패치 폴더 이름이 `KPatch`이고 한글 도감에 장비 번역을 넣은 경우입니다.
+게임을 종료하고 저장소 최상위 폴더에서 실행하세요.
+
+```bash
+mods="$HOME/Library/Application Support/MHXXRecomp/mods"
+python3 tools/equipment_names.py \
+  "$mods/KPatch/romfs/nativeNX/table" \
+  "$mods/hunters-compendium/romfs/nativeNX/plugins/hunters-compendium-ko/table" \
+  "$mods/ZZ-KoreanEquipmentNames"
+```
+
+- 첫 번째 경로는 덥크의 `*_jpn.gmd`, 두 번째는 한글로 번역된 MHGU의 `*_eng.gmd`가 있는 폴더입니다.
+  도감 없이도 두 번째 경로에 MHGU 한글패치의 `romfs/nativeNX/eng/table`을 직접 지정할 수 있습니다.
+  MHGU의 `eng` 폴더 전체를 덥크 모드에 복사하지 마세요.
+- 세 번째 경로는 아직 없는 모드 폴더여야 합니다. 장비 파일 15개 중 하나라도 없거나 항목 수가 다르면
+  모드를 만들지 않습니다. 생성된 파일은 개인용이며 저장소에 추가하지 마세요.
+- 게임을 다시 열어 메뉴 → 장비 상세에서 확인하세요. F1 → 모드에서 새 모드가 한글패치보다 아래에 있어야 합니다.
+  원래 이름으로 돌아가려면 새 모드만 끄고 저장한 뒤 게임을 다시 시작하세요.
+
 ## 5. 배포용 앱 (게임 코드 없이)
 
 ```bash
