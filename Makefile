@@ -162,7 +162,7 @@ BREW     ?= $(shell brew --prefix 2>/dev/null || echo /opt/homebrew)
 DEPS     ?= third_party/macos-deps
 MACOS_MIN ?= 13.0
 ifeq ($(wildcard $(DEPS)/lib/libSDL3.dylib),)
-ifeq ($(filter macos-deps gen clean test-lift,$(MAKECMDGOALS)),)
+ifeq ($(filter macos-deps gen clean test-lift test-settings-locale test-macos-save,$(MAKECMDGOALS)),)
 $(error no libraries in $(DEPS): make macos-deps first (docs/MACOS.md))
 endif
 endif
@@ -175,6 +175,7 @@ LDFLAGS  := -L$(DEPS)/lib -Wl,-rpath,$(abspath $(DEPS)/lib) $(MINFLAG) -rdynamic
             -lvulkan -lshaderc_shared -lz -lpthread -lm -framework Cocoa -framework Metal
 # (the Settings menu; building the game code on a player's Mac)
 RT_OBJC  := runtime/platform/darwin_menu.m runtime/platform/darwin_gamecode.m
+RT_SRC   += runtime/platform/darwin_save.c
 GAMELIB  := $(B)/mhgugame.dylib
 # (a Mach-O bundle: the game code's imports of runtime functions resolve against the executable at link time)
 GAMELIB_LDFLAGS := -bundle -bundle_loader $(EXE) $(MINFLAG)
@@ -272,6 +273,15 @@ endif
 
 all: $(EXE) $(if $(GEN_SRC),$(GAMELIB)) $(if $(filter windows,$(PLATFORM)),bundle) \
      $(if $(ANDROID),apk,data licenses pipelist $(if $(filter darwin,$(PLATFORM)),,launcher texextract))
+
+ifeq ($(PLATFORM),darwin)
+.PHONY: test-macos-save
+test-macos-save:
+	@mkdir -p $(O)/settings-test
+	$(CC) -Wall $(MINFLAG) -Iruntime tests/test_macos_save.c runtime/platform/darwin_save.c -o $(O)/settings-test/test-macos-save
+	@cd $(O)/settings-test && tmp=$$(mktemp -d save.XXXXXX) && \
+	    trap 'rm -rf "$$tmp"' EXIT && (cd "$$tmp" && ../test-macos-save)
+endif
 
 # Host-only INI/settings regression test: no game dump or generated code required.
 .PHONY: test-settings
@@ -567,14 +577,14 @@ $(B)/data/.complete:
 	fi
 
 gen:
-	cd tools && ../$(PY) gen.py sdk ../$(GAME)/exefs/sdk 0x02400000 ../$(GEN)/sdk --hle ../runtime/hle/hle_symbols.txt
-	cd tools && ../$(PY) gen.py main ../$(GAME)/exefs/main 0x00200000 ../$(GEN)/main
+	"$(PY)" tools/gen.py sdk "$(GAME)/exefs/sdk" 0x02400000 "$(GEN)/sdk" --hle runtime/hle/hle_symbols.txt
+	"$(PY)" tools/gen.py main "$(GAME)/exefs/main" 0x00200000 "$(GEN)/main"
 
 # macOS: a self-contained app of the build (tools/make_app.py): runtime, game code, game files (APFS clones), the
 # libraries of $(DEPS) and MoltenVK; it writes to ~/Library/Application Support/MHXXRecomp. For you only: never share it.
 APP ?= app/MHXXRecomp.app
 app: all
-	python3 tools/make_app.py --libs $(DEPS)/lib $(B) $(GAME) $(APP)
+	"$(PY)" tools/make_app.py --libs "$(DEPS)/lib" "$(B)" "$(GAME)" "$(APP)"
 
 # macOS: the libraries of $(DEPS), built for macOS $(MACOS_MIN) (tools/macos_deps.sh; once, before the first build)
 macos-deps:
@@ -596,8 +606,8 @@ release: $(EXE)
 
 # differential test of the recompiler against Unicorn (tools/test_lift.py)
 test-lift:
-	cd tools && ../$(PY) test_lift.py ../$(GAME)/exefs/main 0x00200000 --tests 6000
-	cd tools && ../$(PY) test_lift.py ../$(GAME)/exefs/sdk 0x02400000 --tests 6000
+	"$(PY)" tools/test_lift.py "$(GAME)/exefs/main" 0x00200000 --tests 6000
+	"$(PY)" tools/test_lift.py "$(GAME)/exefs/sdk" 0x02400000 --tests 6000
 
 runtime-objs: $(RT_OBJ)
 
@@ -658,9 +668,9 @@ endif
 
 # Exercise real ImGui navigation without a game dump or graphics device.
 .PHONY: test-settings-panel
-test-settings-panel: $(O)/rt/settings_panel.o $(O)/rt/modorder.o $(O)/rt/arcmerge.o $(O)/rt/config.o $(O)/rt/config_store.o $(O)/imgui/imgui/imgui.o $(O)/imgui/imgui/imgui_draw.o $(O)/imgui/imgui/imgui_tables.o $(O)/imgui/imgui/imgui_widgets.o $(LIB_STAMPS)
+test-settings-panel: $(O)/rt/settings_panel.o $(O)/rt/modorder.o $(O)/rt/arcmerge.o $(O)/rt/config.o $(O)/rt/config_store.o $(O)/rt/log.o $(O)/imgui/imgui/imgui.o $(O)/imgui/imgui/imgui_draw.o $(O)/imgui/imgui/imgui_tables.o $(O)/imgui/imgui/imgui_widgets.o $(LIB_STAMPS)
 	@mkdir -p $(O)/settings-test
-	$(CXX) $(IMGUIFLAGS) -Iruntime tests/test_settings_panel.cpp $(filter %.o,$^) $(SDL_LIBS) -o $(O)/settings-test/test-settings-panel$(if $(filter windows,$(PLATFORM)),.exe)
+	$(CXX) $(IMGUIFLAGS) -Iruntime tests/test_settings_panel.cpp $(filter %.o,$^) $(TEST_LDFLAGS) $(SDL_LIBS) -o $(O)/settings-test/test-settings-panel$(if $(filter windows,$(PLATFORM)),.exe)
 	$(O)/settings-test/test-settings-panel$(if $(filter windows,$(PLATFORM)),.exe)
 
 # Translation coverage for both host-menu languages; no game files required.

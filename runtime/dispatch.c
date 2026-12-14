@@ -215,7 +215,7 @@ bool fnhook_entry_word(uint32_t pc, uint32_t *w) {
 }
 
 // ---- function hooks (rt.h)
-uint8_t g_fnhook[HLE_BASE >> 5];
+uint8_t g_fnhook[HLE_BASE >> 5] = {0};  // keep this large array out of Mach-O common symbol alignment inference
 #define MAX_HOOKS 1024
 static struct { uint32_t addr, detour; } hooks[MAX_HOOKS];
 static struct { uint32_t at, addr; bool original; } tramps[MAX_HOOKS];
