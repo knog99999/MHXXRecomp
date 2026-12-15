@@ -323,6 +323,12 @@ test-solo-balance:
 	    echo '10101 7 0.3' >> solo_balance.tsv && ../test-solo-balance invalid)
 	@echo "test-solo-balance: OK"
 
+.PHONY: test-ipad-power
+test-ipad-power:
+	@mkdir -p $(O)/settings-test
+	$(CC) -O2 -Wall -Wextra $(OSFLAGS) -Wl,-dead_strip -fobjc-arc -DMHXX_IPAD -framework Foundation -Iruntime tests/test_ipad_power.m runtime/config.c runtime/platform/darwin.c -o $(O)/settings-test/test-ipad-power
+	$(O)/settings-test/test-ipad-power
+
 .PHONY: test-ipad-touch
 test-ipad-touch:
 	@mkdir -p $(O)/settings-test

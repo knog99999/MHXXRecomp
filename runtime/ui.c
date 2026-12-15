@@ -369,6 +369,9 @@ void ui_init(void) {
 #elif defined(MHXX_IPAD)
     // A copied desktop INI can contain a path outside the app's sandbox.
     g_config.save_location[0] = 0;
+    ipad_power_init();
+    LOG("[iPad] anisotropy: %dx, shader prewarm: %s\n", 1 << g_config.anisotropy,
+        g_config.shader_prewarm ? "on" : "off");
     if (!SDL_AddEventWatch(ipad_lifecycle, NULL)) FATAL("SDL_AddEventWatch: %s\n", SDL_GetError());
 #else
     if (g_config.save_location[0]) {  // ([Application] SaveLocation: MHGU_SAVE_DIR still wins, fs.c)
@@ -447,6 +450,7 @@ void ui_toggle_fullscreen(void) {
 int ui_run(void) {
 #ifdef MHXX_IPAD
     IpadTouch touch = {0};
+    Uint64 next_poll = 0;
 #endif
     int background = config_live_background_input();
     for (;;) {
@@ -456,7 +460,16 @@ int ui_run(void) {
             background = wanted_background;
         }
         SDL_Event e;
+#ifdef MHXX_IPAD
+        // SDL 3.4's UIKit backend implements WaitEventTimeout with a 1 ms
+        // polling loop. Pump once per input tick, draining all pending events.
+        Uint64 now = SDL_GetTicksNS();
+        if (now < next_poll) SDL_DelayNS(next_poll - now);
+        next_poll = SDL_GetTicksNS() + SDL_MS_TO_NS(4);
+        if (SDL_PollEvent(&e)) {
+#else
         if (SDL_WaitEventTimeout(&e, 4)) {
+#endif
             do {
                 if (e.type == SDL_EVENT_QUIT) {
                     // (the question is asked in the settings menu: without the overlay, or with it already asked -

@@ -54,6 +54,8 @@ void plat_standalone(void);
 #ifdef MHXX_IPAD
 bool ipad_setup_documents(void);
 bool ipad_retry_files(const char *message);
+void ipad_power_init(void);
+const char *ipad_thermal_label(void);
 #elif defined(__APPLE__)
 bool plat_in_app_bundle(void);  // running from a macOS .app (runtime/platform/darwin.c)
 // Seed an empty save location from the default one. On failure keep using the original.

@@ -5,6 +5,36 @@
 #include <unistd.h>
 #include "../platform.h"
 
+extern void rt_log(const char *fmt, ...);
+
+static const char *heat_label(NSProcessInfoThermalState state) {
+    switch (state) {
+        case NSProcessInfoThermalStateNominal: return "정상";
+        case NSProcessInfoThermalStateFair: return "약간 높음";
+        case NSProcessInfoThermalStateSerious: return "높음";
+        case NSProcessInfoThermalStateCritical: return "매우 높음";
+        default: return "확인 불가";
+    }
+}
+
+const char *ipad_thermal_label(void) {
+    return heat_label(NSProcessInfo.processInfo.thermalState);
+}
+
+void ipad_power_init(void) {
+    // Limit startup bursts on a passively cooled device. Keep the renderer's
+    // existing priority for visible draws and respect explicit test overrides.
+    setenv("MHGU_PIPE_WORKERS", "3", 0);
+    setenv("MHGU_WARM_WORKERS", "1", 0);
+    // Read once before subscribing. The system supplies a level, not degrees.
+    rt_log("[iPad] thermal state: %s\n", ipad_thermal_label());
+    [NSNotificationCenter.defaultCenter addObserverForName:NSProcessInfoThermalStateDidChangeNotification
+            object:nil queue:nil usingBlock:^(NSNotification *note) {
+        (void)note;
+        rt_log("[iPad] thermal state: %s\n", ipad_thermal_label());
+    }];
+}
+
 bool plat_user_dir(char *buf, size_t size) {
     NSURL *dir = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory
                                                      inDomains:NSUserDomainMask].firstObject;

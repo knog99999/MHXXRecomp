@@ -163,8 +163,12 @@ void plat_sleep_until_ns(uint64_t t) {
         uint64_t now = plat_now_ns();
         if (now >= t) return;
         uint64_t left = t - now;
+#ifndef MHXX_IPAD
+        // macOS uses a short active tail. On iPad let the timer wait all the
+        // way to the deadline, even for sub-millisecond audio and frame waits.
         if (left < 200000) { sched_yield(); continue; }  // (the last bit: spinning beats a syscall)
         left -= 100000;  // (wake a little early, the loop spins the rest)
+#endif
         int kq = thread_kqueue();
         if (kq >= 0) {
             struct kevent ev;

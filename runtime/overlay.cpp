@@ -36,6 +36,9 @@ static void ImGui_ImplVulkan_UpdateTexture(ImTextureData *) {}
 #include "forge.h"
 #include "menu_confirm.h"
 #include "overlay.h"
+#ifdef MHXX_IPAD
+#include "platform.h"
+#endif
 #include "hle/chat.h"
 #include "settings_panel.h"
 #include "settings_locale.h"
@@ -734,8 +737,11 @@ void overlay_ipad_menu(void) {
         {0, 2, "모드 설정"},
         {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "취소"}
     };
+    char message[192];
+    SDL_snprintf(message, sizeof message, "기기 열 상태  ·  %s\n\n화면 왼쪽 위를 다시 누르면 돌아갑니다.",
+                 ipad_thermal_label());
     const SDL_MessageBoxData dialog = {
-        SDL_MESSAGEBOX_INFORMATION, ui_window(), "설정", "화면 왼쪽 위를 다시 누르면 돌아갑니다.",
+        SDL_MESSAGEBOX_INFORMATION, ui_window(), "설정", message,
         (int)SDL_arraysize(buttons), buttons, nullptr
     };
     int selected = 0;
