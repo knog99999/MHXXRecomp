@@ -1606,6 +1606,12 @@ std::vector<Row> main_rows() {
                    [](int v) { s.draft.menu_confirm = v; }, ini("MenuConfirm"));
         add_choice(r, "icons", "Button icons", c.button_icons, {"Xbox", "Switch", "PlayStation"},
                    [](int v) { c.button_icons = v; }, ini("ButtonIcons"));
+#ifdef __APPLE__
+        if (!launcher_mode) {
+            action(r, "icloud.history", tr("iCloud saves"), []() { ui_request_import(8); });
+            r.back().help = tr("Connect iCloud Drive or choose one of the last three saves to restore at the next start.");
+        }
+#endif
         header(r, "general.header", tr("General"));
         add_bool(r, "confirm.exit", "Confirm exit", &c.confirm_exit, ini("ConfirmExit"));
         add_bool(r, "title.back.exit", "B on the title menu asks to quit", &c.title_back_exit, ini("TitleBackExit"));

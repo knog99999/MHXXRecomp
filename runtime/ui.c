@@ -15,6 +15,9 @@
 #include "hle/chat.h"
 #include "mods.h"
 #include "rt.h"
+#ifdef __APPLE__
+#include "cloud/cloud.h"
+#endif
 void backend_quit(void);  // (runtime/nvn: vulkan/device.c, backend_null.c)
 // The game closing from the window (its close button, Quit, the menus). macOS: the renderer is wound down first
 // (runtime/nvn/vulkan/device.c exit_handler says why: Quit from the app menu crashed in MoltenVK otherwise).
@@ -421,6 +424,13 @@ void ui_init(void) {
         SDL_SyncWindow(window);
         paint_black();
     }
+#ifdef __APPLE__
+    if (!hidden && !cloud_start(window, getenv("MHGU_SAVE_DIR") || g_config.save_location[0] ? NULL : g_save_dir)) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "iCloud 세이브",
+            "세이브 복원을 완료하지 못했습니다. 저장 공간을 확인한 후 다시 열어 주세요.", window);
+        plat_exit(1);
+    }
+#endif
 #if defined(__APPLE__) && !defined(MHXX_IPAD)
     plat_menu_init();
 #endif
@@ -456,10 +466,19 @@ int ui_run(void) {
                     overlay_request_close();
                     continue;
                 }
+#ifdef MHXX_IPAD
+                if (e.type == SDL_EVENT_FINGER_UP && e.tfinger.x > 0.91f && e.tfinger.y < 0.09f) {
+                    cloud_panel();
+                    continue;
+                }
+#endif
                 host_input_event(&e);
             } while (SDL_PollEvent(&e));
         }
         int action = SDL_SetAtomicInt(&requested_action, 0);
+#ifdef __APPLE__
+        if (action == 10) cloud_panel();
+#endif
         if (action == 1) quit();
         if (action == 20) { LOG("exit to launcher\n"); start_launcher(); plat_exit(0); }
         if (action == 21) overlay_request_close();  // (B on the title's Main Menu: runtime/hle/title_exit.c)

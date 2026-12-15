@@ -184,7 +184,7 @@ BREW     ?= $(shell brew --prefix 2>/dev/null || echo /opt/homebrew)
 DEPS     ?= third_party/macos-deps
 MACOS_MIN ?= 13.0
 ifeq ($(wildcard $(DEPS)/lib/libSDL3.dylib),)
-ifeq ($(filter macos-deps gen clean test-lift test-settings-locale test-macos-save,$(MAKECMDGOALS)),)
+ifeq ($(filter macos-deps gen clean test-lift test-settings-locale test-macos-save test-cloud,$(MAKECMDGOALS)),)
 $(error no libraries in $(DEPS): make macos-deps first (docs/MACOS.md))
 endif
 endif
@@ -201,7 +201,7 @@ $(O)/rt/voice.o: $(wildcard $(DEPS)/.opus)
 LDFLAGS  := -L$(DEPS)/lib -Wl,-rpath,$(abspath $(DEPS)/lib) $(MINFLAG) -rdynamic -lSDL3 $(AV_LIBS) $(OPUS_LIBS) \
             -lvulkan -lshaderc_shared -lz -lpthread -lm -framework Cocoa -framework Metal
 # (the Settings menu; building the game code on a player's Mac)
-RT_OBJC  := runtime/platform/darwin_menu.m runtime/platform/darwin_gamecode.m
+RT_OBJC  := runtime/platform/darwin_menu.m runtime/platform/darwin_gamecode.m runtime/cloud/cloud.m runtime/cloud/drive.m runtime/cloud/history.m
 RT_SRC   += runtime/platform/darwin_save.c
 GAMELIB  := $(B)/mhgugame.dylib
 # (a Mach-O bundle: the game code's imports of runtime functions resolve against the executable at link time)
@@ -323,6 +323,18 @@ test-solo-balance:
 	    echo '10101 7 0.3' >> solo_balance.tsv && ../test-solo-balance invalid)
 	@echo "test-solo-balance: OK"
 
+.PHONY: test-cloud
+test-cloud:
+	@mkdir -p $(O)/settings-test
+	$(CC) -Wall -Wextra $(MINFLAG) -fobjc-arc -framework Foundation -lz -Iruntime tests/test_cloud.m runtime/cloud/history.m runtime/cloud/drive.m -o $(O)/settings-test/test-cloud
+	$(O)/settings-test/test-cloud
+
+.PHONY: test-cloud-runtime
+test-cloud-runtime:
+	@mkdir -p $(O)/settings-test
+	$(CC) -Wall -Wextra $(OSFLAGS) -fobjc-arc -framework Foundation -lz -Iruntime tests/test_cloud_runtime.m runtime/cloud/history.m runtime/cloud/drive.m -L$(DEPS)/lib -Wl,-rpath,$(abspath $(DEPS)/lib) -lSDL3 -o $(O)/settings-test/test-cloud-runtime
+	$(O)/settings-test/test-cloud-runtime
+
 .PHONY: test-macos-save
 test-macos-save:
 	@mkdir -p $(O)/settings-test
@@ -411,6 +423,10 @@ $(O)/rt/main.o: RTFLAGS += -DMHGU_VERSION='"$(VERSION)"'
 $(O)/rt/%.o: runtime/%.c $(RT_HDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(RTFLAGS) -c $< -o $@
+
+$(O)/rt/cloud/%.o: runtime/cloud/%.m $(wildcard runtime/cloud/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) $(RTFLAGS) -fobjc-arc -c $< -o $@
 
 $(O)/rt/%.o: runtime/%.m $(RT_HDRS)
 	@mkdir -p $(dir $@)

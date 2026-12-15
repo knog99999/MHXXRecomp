@@ -11,6 +11,7 @@ bool ui_action_failed(void);          // Take and clear a failed restart notific
 void ui_request_import(int what);     // Android: 1 the game files, 2 a save in, 3 the save out, 4 the save's folder,
                                       // 5 a mod from a zip, 6 a mod from a folder, 7 the game files' folder.
 // PC: request 4 opens the system's folder picker for the save's folder.
+// Apple: request 8 opens iCloud save history on the host thread.
 // The folder chosen by request 4 or 7 (7: Android only), once: which of them (0 none).
 int ui_take_picked_folder(char *out, size_t size);
 #ifdef __cplusplus

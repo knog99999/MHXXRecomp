@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "../config.h"
+#include "../app_actions.h"
 #include "../platform.h"
 #include "darwin_ui.h"
 
@@ -62,6 +63,7 @@ void plat_open_home(void) { open_path(str(g_home), false); }
 - (void)openMods:(id)sender { (void)sender; open_path([str(g_home) stringByAppendingPathComponent:@"mods"], true); }
 - (void)openCheats:(id)sender { (void)sender; open_path([str(g_home) stringByAppendingPathComponent:@"cheats"], true); }
 - (void)openSaves:(id)sender { (void)sender; open_path(str(g_save_dir), true); }
+- (void)cloudSaves:(id)sender { (void)sender; ui_request_import(8); }
 - (void)showLog:(id)sender {
     (void)sender;
     NSString *log = [str(g_home) stringByAppendingPathComponent:@"log.txt"];
@@ -96,6 +98,7 @@ void plat_menu_init(void) {
         if (!bar) return;
         NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Settings"];
         [menu addItem:action_item(@"Edit Settings File…", @selector(editSettings:), @",")];
+        [menu addItem:action_item(@"iCloud 세이브…", @selector(cloudSaves:), nil)];
         [menu addItem:NSMenuItem.separatorItem];
         [menu addItem:action_item(@"Open Settings Folder", @selector(openHome:), nil)];
         [menu addItem:action_item(@"Open Mods Folder", @selector(openMods:), nil)];

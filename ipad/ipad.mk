@@ -12,7 +12,7 @@ MACCXX := -std=gnu++17
 GENFLAGS += -fPIC
 EXE := $(B)/MHXXRecomp
 RT_SRC := $(filter-out runtime/platform/ipad.c,$(RT_SRC)) runtime/platform/darwin.c
-RT_OBJC := runtime/platform/ipad.m
+RT_OBJC := runtime/platform/ipad.m runtime/cloud/cloud.m runtime/cloud/drive.m runtime/cloud/history.m
 
 # Reuse the pinned libraries and the archive checks from the main Makefile.
 IPAD_JOBS ?= 5

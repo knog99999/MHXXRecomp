@@ -20,6 +20,9 @@
 #include <vector>
 
 #include "imgui.h"
+#ifdef __APPLE__
+#include "cloud/cloud.h"
+#endif
 #include "imgui_internal.h"  // (RegisterUserTexture: the game's pictures for plugins)
 #ifndef MHGU_NULL_BACKEND
 #include "backends/imgui_impl_vulkan.h"
@@ -773,7 +776,11 @@ void overlay_frame(void *cpu) {
     char update_version[64];
     float update_age = 0;
     bool update = update_notice(now, update_version, sizeof update_version, &update_age);
-    if (!open && !free_render && !notice && !chat && !fps && !voice && !update) {  // (nothing to draw)
+    const char *cloud = nullptr;
+#ifdef __APPLE__
+    cloud = cloud_notice();
+#endif
+    if (!open && !free_render && !notice && !chat && !fps && !voice && !update && !cloud) {  // (nothing to draw)
         std::lock_guard<std::mutex> l(g_snap_lock);
         if (g_snap.Valid) snap_clear();
         apply_input(io);  // (keep the queue short)
@@ -841,6 +848,15 @@ void overlay_frame(void *cpu) {
     if (fps) draw_fps(now);
     if (voice) draw_voice(scale);
     if (update) draw_update(update_age, update_version, scale);
+    if (cloud) {
+        auto *draw = ImGui::GetForegroundDrawList();
+        float size = 17 * scale;
+        ImVec2 text = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, cloud);
+        float x = w - text.x - 32 * scale, y = (fps ? 48 : 22) * scale;
+        draw->AddRectFilled({x - 12 * scale, y - 8 * scale}, {w - 20 * scale, y + text.y + 8 * scale},
+                            IM_COL32(15, 27, 38, 225), 9 * scale);
+        draw->AddText(ImGui::GetFont(), size, {x, y}, IM_COL32(238, 248, 255, 255), cloud);
+    }
     ImGui::Render();
 
     ImDrawData *dd = ImGui::GetDrawData();

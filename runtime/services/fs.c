@@ -11,6 +11,9 @@
 #include "../ipc.h"
 #include "../mods.h"
 #include "../romfs.h"
+#ifdef __APPLE__
+#include "../cloud/cloud.h"
+#endif
 
 #define FS_PATH_NOT_FOUND MAKE_RESULT(2, 1)
 #define FS_PATH_EXISTS MAKE_RESULT(2, 2)
@@ -155,6 +158,9 @@ static void tmp_path(const char *p, const char *ext, char *out, size_t n) { snpr
 // Commit: the pending changes become the files' content.
 static bool fs_commit(HostFs *fs) {
     bool ok = true;
+#ifdef __APPLE__
+    bool saved = false;
+#endif
     for (int i = 0; i < fs->npending; i++) {
         Pending *q = &fs->pending[i];
         char tmp[1200], com[1200];
@@ -169,11 +175,18 @@ static bool fs_commit(HostFs *fs) {
                 continue;
             }
             unlink(com);
+#ifdef __APPLE__
+            // MHXX commits system first and system_backup second. Capture the completed pair once.
+            if (has_ext(q->path, "/save_0/system_backup")) saved = true;
+#endif
         } else if (q->deleted && unlink(q->path)) {
             LOG("[fs] commit: deleting %s: %s\n", q->path, strerror(errno));
         }
     }
     fs->npending = 0;
+#ifdef __APPLE__
+    if (ok && saved) cloud_commit();
+#endif
     return ok;
 }
 
