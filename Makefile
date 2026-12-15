@@ -294,6 +294,13 @@ all: $(EXE) $(if $(GEN_SRC),$(GAMELIB)) $(if $(filter windows,$(PLATFORM)),bundl
      $(if $(ANDROID),apk,data licenses pipelist $(if $(filter darwin,$(PLATFORM)),,launcher texextract))
 
 ifeq ($(PLATFORM),darwin)
+# Discard unrelated loader and interpreter code so the test needs no game files.
+.PHONY: test-mod-padding
+test-mod-padding:
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) tests/test_mod_padding.c runtime/interp.c -Wl,-dead_strip -o $(O)/settings-test/test-mod-padding
+	$(O)/settings-test/test-mod-padding
+
 .PHONY: test-macos-save
 test-macos-save:
 	@mkdir -p $(O)/settings-test
