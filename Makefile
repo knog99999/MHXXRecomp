@@ -188,6 +188,8 @@ GENFLAGS += -fPIC $(MINFLAG)
 # Opus (voice chat, runtime/voice.c): tools/macos_deps.sh's static libopus, linked in. Libraries built before it was
 # added have none: the game then builds with voice chat off (make macos-deps builds just Opus)
 OPUS_LIBS := $(wildcard $(DEPS)/lib/libopus.a)
+# (Opus added to an old build by make macos-deps: voice.c, built with voice chat off, is compiled again)
+$(O)/rt/voice.o: $(wildcard $(DEPS)/.opus)
 LDFLAGS  := -L$(DEPS)/lib -Wl,-rpath,$(abspath $(DEPS)/lib) $(MINFLAG) -rdynamic -lSDL3 $(AV_LIBS) $(OPUS_LIBS) \
             -lvulkan -lshaderc_shared -lz -lpthread -lm -framework Cocoa -framework Metal
 # (the Settings menu; building the game code on a player's Mac)
