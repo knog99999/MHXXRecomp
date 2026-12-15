@@ -83,7 +83,7 @@
     .share_deviant = 1,                                                                             \
     .quest_hold_send = 1,                                                                           \
     /* [Monster HP, Village Quests] */                                                              \
-    .hp = {{1, 1, 1, 1}, 2, 1},                                                                     \
+    .hp = {.scale = {1, 1, 1, 1}, .village = 2, .stagger = 1, .solo_village = .95f},                \
     .village_in_hub = 1,                                                                            \
     /* [Discord] */                                                                                 \
     .discord = 1,                                                                                   \
@@ -449,6 +449,13 @@ static const char DEFAULT_INI[] =
     "; (Optional: quest-specific HP multipliers go here. Comma-separated per playercount, 1 line per quest. Example:)\n"
     "; Quest10107 = 1.0, 1.0, 1.0, 1.0\n"
     "\n"
+    "[Solo Balance]\n"
+    "; Optional, for one hunter only. The village factor also applies to solo Village quests in the Hub.\n"
+    "; Hub quests use village-equivalent HP calculated from your game or a local solo_balance.tsv.\n"
+    "; 1Player multiplies the Hub result. Quest overrides take priority. ScaleStagger applies to both.\n"
+    "SoloBalance = Off\n"
+    "VillageHP = 0.95\n"
+    "\n"
     "[Village Quests]\n"
     "; Press L/R in the Hub while selecting a quest to swap to the Village Quest list instead, letting you play Village quests in multiplayer.\n"
     "; Default: On\n"
@@ -777,6 +784,8 @@ const ConfigSetting g_settings[] = {
     {"Monster HP", "4Players|4Player", SET_FACTOR, F(hp.scale[3]), 0, HP_SCALE_MIN, HP_SCALE_MAX, NULL, NULL, false, ERR_HP},
     ON_OFF("Village Quests", "VillageQuestsInHub", village_in_hub, false),
     ON_OFF("Monster HP", "ScaleStagger", hp.stagger, false),
+    ON_OFF("Solo Balance", "SoloBalance", hp.solo, false),
+    {"Solo Balance", "VillageHP", SET_FACTOR, F(hp.solo_village), 0, HP_SCALE_MIN, HP_SCALE_MAX, NULL, NULL, false, ERR_HP},
     {"Village Quests", "HubHP", SET_FACTOR, F(hp.village), 0, HP_SCALE_MIN, HP_SCALE_MAX, NULL, NULL, false, ERR_VILLAGE},
     ON_OFF("Discord", "RichPresence", discord, false),
     ON_OFF("Discord", "ShowHunter", discord_hunter, false),

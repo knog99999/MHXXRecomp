@@ -63,7 +63,7 @@ RT_SRC   := $(wildcard runtime/*.c) $(wildcard runtime/hle/*.c) $(wildcard runti
             runtime/platform/$(PLATFORM).c
 # (simd_int.c / neon.c, helpers of the recompiled code, live in the executable: the game code library imports them,
 # and runtime/interp.c uses them too)
-RT_HDRS  := $(wildcard runtime/*.h) $(wildcard runtime/game/*.h) $(wildcard runtime/net/*.h) $(wildcard runtime/platform/*.h) $(wildcard runtime/nvn/*.h) $(wildcard runtime/nvn/*/*.h)
+RT_HDRS  := $(wildcard runtime/*.h) $(wildcard runtime/hle/*.h) $(wildcard runtime/game/*.h) $(wildcard runtime/net/*.h) $(wildcard runtime/platform/*.h) $(wildcard runtime/nvn/*.h) $(wildcard runtime/nvn/*/*.h)
 
 # FFmpeg (the game's movies, runtime/hle/movie.c): by default a small static build of a pinned FFmpeg release, made
 # here from its source (downloaded once to third_party/ffmpeg/, checked against FFMPEG_SHA256) with only what the movies
@@ -300,6 +300,16 @@ test-mod-padding:
 	@mkdir -p $(O)/settings-test
 	$(CC) $(RTFLAGS) tests/test_mod_padding.c runtime/interp.c -Wl,-dead_strip -o $(O)/settings-test/test-mod-padding
 	$(O)/settings-test/test-mod-padding
+
+.PHONY: test-solo-balance
+test-solo-balance:
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) tests/test_solo_balance.c runtime/hle/solo_balance.c runtime/arcmerge.c -Wl,-dead_strip -lz -o $(O)/settings-test/test-solo-balance
+	@cd $(O)/settings-test && tmp=$$(mktemp -d solo.XXXXXX) && \
+	    trap 'rm -rf "$$tmp"' EXIT && (cd "$$tmp" && ../test-solo-balance auto && \
+	    printf '0 0 0.6\n10101 0 0.5\n10101 7 0.4\n' > solo_balance.tsv && ../test-solo-balance custom && \
+	    echo '10101 7 0.3' >> solo_balance.tsv && ../test-solo-balance invalid)
+	@echo "test-solo-balance: OK"
 
 .PHONY: test-macos-save
 test-macos-save:
@@ -696,7 +706,7 @@ endif
 .PHONY: test-settings-panel
 test-settings-panel: $(O)/rt/settings_panel.o $(O)/rt/modorder.o $(O)/rt/arcmerge.o $(O)/rt/config.o $(O)/rt/config_store.o $(O)/rt/log.o $(O)/imgui/imgui/imgui.o $(O)/imgui/imgui/imgui_draw.o $(O)/imgui/imgui/imgui_tables.o $(O)/imgui/imgui/imgui_widgets.o $(LIB_STAMPS)
 	@mkdir -p $(O)/settings-test
-	$(CXX) $(IMGUIFLAGS) -Iruntime tests/test_settings_panel.cpp $(filter %.o,$^) $(TEST_LDFLAGS) $(SDL_LIBS) -o $(O)/settings-test/test-settings-panel$(if $(filter windows,$(PLATFORM)),.exe)
+	$(CXX) $(IMGUIFLAGS) -Iruntime tests/test_settings_panel.cpp $(filter %.o,$^) $(TEST_LDFLAGS) $(SDL_LIBS) -lz -o $(O)/settings-test/test-settings-panel$(if $(filter windows,$(PLATFORM)),.exe)
 	$(O)/settings-test/test-settings-panel$(if $(filter windows,$(PLATFORM)),.exe)
 
 # Translation coverage for both host-menu languages; no game files required.

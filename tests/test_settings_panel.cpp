@@ -300,6 +300,14 @@ int main() {
     tab();
     selected("village");  // (small monster sync is unavailable in MHXX)
     down_to("hp.0");
+    down_to("hp.solo");
+    confirm();
+    assert(settings_panel_dirty());
+    down();
+    selected("hp.solo.village");
+    press(ImGuiKey_GamepadDpadUp);
+    confirm();
+    assert(!settings_panel_dirty());
     tab();
     selected("mod.Aaa");
     // The Mods tab: the conflict scan runs on another thread; Aaa and Bbb both replace a.bin

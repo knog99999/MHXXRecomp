@@ -2,6 +2,9 @@
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
+
+bool arc_read_fixed(const char *path, const char *name, uint32_t type, void *dst, uint32_t size);
 
 // `orig` is the game's own archive, `prev` the one a mod put in its place so far, `mod` another mod's. Writes to a
 // cache file (path in `out`) `prev` with the entries `mod` changed against `orig` (or added); entries `mod` left as in
