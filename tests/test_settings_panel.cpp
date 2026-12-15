@@ -687,6 +687,18 @@ int main() {
     selected("display.mode"); // Pinned tabs remain clickable when the option list is scrolled.
     press(ImGuiKey_GamepadR1);
     selected("volume");
+    // iPad taps enqueue both edges and the position together after the finger lifts.
+    io.AddMousePosEvent(4, 4);
+    idle();
+    io.AddMousePosEvent(root->Pos.x + ImGui::GetStyle().WindowPadding.x + font * 2.6f,
+                        root->Pos.y + ImGui::GetStyle().WindowPadding.y + font * .8f);
+    io.AddMouseButtonEvent(0, true);
+    io.AddMouseButtonEvent(0, false);
+    idle(8);
+    selected("display.mode");
+    settings_panel_request_back();
+    idle();
+    assert(!opened);
     opened = false;
     frame();
     assert(!settings_panel_dirty());

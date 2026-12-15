@@ -722,6 +722,54 @@ static void draw_voice(float scale) {
 static std::mutex g_snap_lock;  // the copy the render thread draws
 static ImDrawData g_snap;
 static std::atomic<uint32_t> g_disp_w, g_disp_h;
+#ifdef MHXX_IPAD
+// Use the same paths as F1 and the configured Forge key, including the
+// settings panel's back / unsaved changes prompt.
+void overlay_ipad_menu(void) {
+    if (!g_enabled) return;
+    if (g_settings_open) { overlay_toggle_settings(); return; }
+    if (g_forge_open) { set_open(false); return; }
+    const SDL_MessageBoxButtonData buttons[] = {
+        {0, 1, "게임 설정"},
+        {0, 2, "모드 설정"},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "취소"}
+    };
+    const SDL_MessageBoxData dialog = {
+        SDL_MESSAGEBOX_INFORMATION, ui_window(), "설정", "화면 왼쪽 위를 다시 누르면 돌아갑니다.",
+        (int)SDL_arraysize(buttons), buttons, nullptr
+    };
+    int selected = 0;
+    if (!SDL_ShowMessageBox(&dialog, &selected)) {
+        LOG("[overlay] iPad menu: %s\n", SDL_GetError());
+        return;
+    }
+    if (selected == 1) overlay_toggle_settings();
+    if (selected == 2) set_open(true);
+}
+
+void overlay_ipad_touch(float x, float y, float scroll) {
+    if (!g_open || !g_disp_w || !g_disp_h) return;
+    // ImGui consumes window pixels, including on a Retina screen. Keep the
+    // pointer inside the overlay queue so taps never become gameplay input.
+    Ev v = {};
+    v.x = x * g_disp_w;
+    v.y = y * g_disp_h;
+    if (scroll) {
+        v.kind = Ev::POS;
+        queue(v);
+        v.kind = Ev::WHEEL;
+        v.x = 0;
+        v.y = scroll;
+        queue(v);
+    } else {
+        v.kind = Ev::BUTTON;
+        v.down = true;
+        queue(v);
+        v.down = false;
+        queue(v);
+    }
+}
+#endif
 static bool g_plugins_init;
 static uint64_t g_last_ns;
 

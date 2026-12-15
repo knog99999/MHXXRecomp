@@ -18,6 +18,9 @@
 #ifdef __APPLE__
 #include "cloud/cloud.h"
 #endif
+#ifdef MHXX_IPAD
+#include "platform/ipad_touch.h"
+#endif
 void backend_quit(void);  // (runtime/nvn: vulkan/device.c, backend_null.c)
 // The game closing from the window (its close button, Quit, the menus). macOS: the renderer is wound down first
 // (runtime/nvn/vulkan/device.c exit_handler says why: Quit from the app menu crashed in MoltenVK otherwise).
@@ -442,6 +445,9 @@ void ui_toggle_fullscreen(void) {
 }
 
 int ui_run(void) {
+#ifdef MHXX_IPAD
+    IpadTouch touch = {0};
+#endif
     int background = config_live_background_input();
     for (;;) {
         int wanted_background = config_live_background_input();
@@ -467,8 +473,18 @@ int ui_run(void) {
                     continue;
                 }
 #ifdef MHXX_IPAD
-                if (e.type == SDL_EVENT_FINGER_UP && e.tfinger.x > 0.91f && e.tfinger.y < 0.09f) {
-                    cloud_panel();
+                if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+                    touch = (IpadTouch){0};
+                if ((e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION ||
+                     e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED) &&
+                    SDL_GetTouchDeviceType(e.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT) {
+                    switch (ipad_touch_action(&touch, &e.tfinger, overlay_menu_open())) {
+                    case IPAD_MENU: overlay_ipad_menu(); break;
+                    case IPAD_CLOUD: cloud_panel(); break;
+                    case IPAD_CLICK: overlay_ipad_touch(e.tfinger.x, e.tfinger.y, 0); break;
+                    case IPAD_SCROLL: overlay_ipad_touch(touch.x, touch.y, touch.scroll); break;
+                    case IPAD_NONE: break;
+                    }
                     continue;
                 }
 #endif
