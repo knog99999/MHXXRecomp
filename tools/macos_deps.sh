@@ -3,8 +3,8 @@
 #
 # Homebrew's libraries are built for the macOS they were installed on (a build on macOS 26 loads only on 26 and newer),
 # so a release made from them would not start on an older Mac. This builds SDL3, the Vulkan loader, shaderc and a small
-# ffmpeg (the demuxers and decoders the game's movies and movie mods use: no encoders, LGPL only) from their sources
-# into <prefix>, with <macOS> as the oldest macOS they run on. MoltenVK and the Vulkan headers still come from Homebrew
+# ffmpeg (the demuxers and decoders the game's movies and movie mods use: no encoders, LGPL only) and Opus (voice chat,
+# a static library linked into the runtime) from their sources into <prefix>, with <macOS> as the oldest macOS they run on. MoltenVK and the Vulkan headers still come from Homebrew
 # (its MoltenVK runs on macOS 12 and newer). `make release` uses <prefix> (Makefile: DEPS).
 #
 # Their license files go to <prefix>/share/licenses/<library>, for the app (tools/make_app.py: Contents/Resources/
@@ -19,6 +19,7 @@ SDL_VERSION=3.4.18
 FFMPEG_VERSION=9.0.2
 VULKAN_VERSION=1.4.363
 SHADERC_VERSION=2026.4
+OPUS_VERSION=1.5.2
 
 [ $# -eq 2 ] || { sed -n '2p' "$0"; exit 1; }
 mkdir -p "$1"
@@ -91,6 +92,16 @@ fi
 has_licenses shaderc || { shaderc_src; keep_licenses shaderc "$SRC/shaderc" LICENSE third_party/glslang/LICENSE.txt \
     third_party/spirv-tools/LICENSE third_party/spirv-headers/LICENSE; }
 
+# runtime/voice.c: Opus, static (the Makefile links $(DEPS)/lib/libopus.a when it is there; without it voice chat is off)
+opus_src() { fetch "https://github.com/xiph/opus/releases/download/v$OPUS_VERSION/opus-$OPUS_VERSION.tar.gz" opus; }
+if ! built opus; then
+    opus_src
+    cmake_build "$SRC/opus" -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_SHARED_LIBRARY=OFF -DOPUS_BUILD_TESTING=OFF \
+        -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_INSTALL_CMAKE_CONFIG_MODULE=OFF
+    done_ opus
+fi
+has_licenses Opus || { opus_src; keep_licenses Opus "$SRC/opus" COPYING; }
+
 # runtime/hle/movie.c: mp4 (H.264 + AAC, the game's movies) and WebM / Matroska (VP8 / VP9, Vorbis / Opus: mods)
 # (prefix /, installed with DESTDIR: the libraries keep their configure line, which then names no folder here)
 FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
@@ -118,6 +129,7 @@ if ! has_licenses FFmpeg; then
 fi
 
 # what the game doesn't load: the sources and build trees (650 MB; a library built again downloads them again), the
-# tools, static libraries and the loader's framework copy
-rm -rf "$SRC" "$PREFIX/bin" "$PREFIX/loader" "$PREFIX"/lib/*.a "$PREFIX"/lib/libSPIRV-Tools-shared.dylib
+# tools, static libraries (but Opus, linked into the runtime) and the loader's framework copy
+for a in "$PREFIX"/lib/*.a; do [ "$a" = "$PREFIX/lib/libopus.a" ] || rm -f "$a"; done
+rm -rf "$SRC" "$PREFIX/bin" "$PREFIX/loader" "$PREFIX"/lib/libSPIRV-Tools-shared.dylib
 echo "macos_deps: libraries for macOS $MIN in $PREFIX"

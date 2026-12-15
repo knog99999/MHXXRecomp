@@ -32,7 +32,9 @@ except ImportError:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL_DIR = os.path.join(HERE, 'realesrgan')
-TOOL_URL = 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip'
+# (the macOS build is universal: Apple Silicon too, through MoltenVK, which it carries)
+TOOL_URL = ('https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-'
+            + ('macos' if sys.platform == 'darwin' else 'windows') + '.zip')
 MODEL = 'realesrgan-x4plus-anime'
 CHUNK = 400  # textures per realesrgan run (progress, and a stop loses at most this many)
 
@@ -41,7 +43,7 @@ def tool_exe():
     exe = os.path.join(TOOL_DIR, 'realesrgan-ncnn-vulkan.exe' if os.name == 'nt' else 'realesrgan-ncnn-vulkan')
     if os.path.exists(exe):
         return exe
-    if os.name != 'nt':
+    if os.name != 'nt' and sys.platform != 'darwin':
         sys.exit(f'put realesrgan-ncnn-vulkan (with its models folder) in {TOOL_DIR}')
     os.makedirs(TOOL_DIR, exist_ok=True)
     zpath = os.path.join(TOOL_DIR, 'realesrgan.zip')
@@ -52,6 +54,8 @@ def tool_exe():
     os.remove(zpath)
     if not os.path.exists(exe):
         sys.exit(f'{exe} not found after unpacking')
+    if os.name != 'nt':
+        os.chmod(exe, 0o755)  # (zipfile drops the executable bit)
     return exe
 
 

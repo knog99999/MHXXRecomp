@@ -268,7 +268,8 @@ int main(int argc, char **argv) {
             char main_path[1200];
             struct stat st;
             snprintf(main_path, sizeof main_path, "%s/exefs/main", data);
-            if (stat(main_path, &st) && strcmp(data, "data")) snprintf(data, sizeof data, "data");
+            // (not a folder named by MHGU_DATA_DIR: the error then names that folder, not another one)
+            if (!getenv("MHGU_DATA_DIR") && stat(main_path, &st) && strcmp(data, "data")) snprintf(data, sizeof data, "data");
         }
 #endif
         for (char msg[900]; game_files_problem(data, msg, sizeof msg);) {

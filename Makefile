@@ -22,7 +22,21 @@ endif
 # libraries' builds and make_app.py use it too.
 ifeq ($(PLATFORM),darwin)
 export SDKROOT ?= $(shell /usr/bin/xcrun --sdk macosx --show-sdk-path)
+# Apple Silicon only: on an Intel Mac (or a Terminal running under Rosetta) the game code would be built for x86 while
+# tools/macos_deps.sh builds its libraries for arm64, and the link would fail far from the reason
+ifneq ($(shell uname -m),arm64)
+ifneq ($(MAKECMDGOALS),clean)
+$(error macOS: Apple Silicon only (uname -m says $(shell uname -m)). On an Apple Silicon Mac, check that Terminal is not \
+  set to open using Rosetta (Finder > Terminal > Get Info))
 endif
+endif
+# a folder with a space in its path breaks the -I, -L and rpath arguments built from it
+ifneq ($(word 2,$(CURDIR)),)
+$(error macOS: the repository's folder has a space in its path ($(CURDIR)): move it to a folder without one)
+endif
+endif
+# SHA-256 of standard input: sha256sum (macOS 14 and newer, Linux, MSYS2), or Perl's shasum (macOS 13 has only that)
+SHA256SUM := $(if $(shell command -v sha256sum 2>/dev/null),sha256sum,shasum -a 256)
 ANDROID  := $(filter android,$(PLATFORM))
 ABI      ?= arm64-v8a
 
@@ -171,7 +185,10 @@ MINFLAG  := -mmacosx-version-min=$(MACOS_MIN)
 OSFLAGS  := -I$(DEPS)/include -I$(BREW)/opt/vulkan-headers/include $(MINFLAG)
 GENFLAGS += -fPIC $(MINFLAG)
 # (the rpath: build/mhgurecomp runs from there; make_app replaces it with the app's Frameworks folder)
-LDFLAGS  := -L$(DEPS)/lib -Wl,-rpath,$(abspath $(DEPS)/lib) $(MINFLAG) -rdynamic -lSDL3 $(AV_LIBS) \
+# Opus (voice chat, runtime/voice.c): tools/macos_deps.sh's static libopus, linked in. Libraries built before it was
+# added have none: the game then builds with voice chat off (make macos-deps builds just Opus)
+OPUS_LIBS := $(wildcard $(DEPS)/lib/libopus.a)
+LDFLAGS  := -L$(DEPS)/lib -Wl,-rpath,$(abspath $(DEPS)/lib) $(MINFLAG) -rdynamic -lSDL3 $(AV_LIBS) $(OPUS_LIBS) \
             -lvulkan -lshaderc_shared -lz -lpthread -lm -framework Cocoa -framework Metal
 # (the Settings menu; building the game code on a player's Mac)
 RT_OBJC  := runtime/platform/darwin_menu.m runtime/platform/darwin_gamecode.m
@@ -210,11 +227,11 @@ endif
 # GAMELIB_ID: what the game code library is compiled against. A library with another id is refused at startup.
 GAMELIB_SRCS := tools/gen.py tools/lifter.py tools/neon.py tools/nso.py tools/gamelib_entry.c \
                 runtime/hle/hle_symbols.txt runtime/cpu.h runtime/vfp.h runtime/neon_rt.h runtime/gamelib.h
-GAMELIB_ID := $(shell (cat $(GAMELIB_SRCS); echo '$(GENFLAGS)') | sha256sum | cut -c1-16)
+GAMELIB_ID := $(shell (cat $(GAMELIB_SRCS); echo '$(GENFLAGS)') | $(SHA256SUM) | cut -c1-16)
 # SHADER_ID: the shader translator, whose output cache/programs.bin keeps (runtime/nvn/vulkan/exec.c): the cache stays
 # valid across builds until the translator changes. (Line endings ignored: the same sources hash the same everywhere.)
 SHADER_SRCS := runtime/nvn/maxwell/translate.c runtime/nvn/maxwell/shader.h
-SHADER_ID := $(shell cat $(SHADER_SRCS) | tr -d '\r' | sha256sum | cut -c1-16)
+SHADER_ID := $(shell cat $(SHADER_SRCS) | tr -d '\r' | $(SHA256SUM) | cut -c1-16)
 # VERSION: this build's release (git describe: 0.10.3 on a release's tag, 0.10.3-4-gabc1234 after it), in the log and
 # the release's version.txt (tools/dist.py; the launcher's update compares it with GitHub's). make dist VERSION=0.10.4 for a
 # release built before its tag is made.
@@ -436,7 +453,7 @@ define FETCH
 $(1):
 	@mkdir -p $$(dir $$@)
 	curl -fL --retry 3 -o $$@.part $(2)
-	echo "$(3)  $$@.part" | sha256sum -c -
+	echo "$(3)  $$@.part" | $(SHA256SUM) -c -
 	mv -f $$@.part $$@
 endef
 $(eval $(call FETCH,$(FFMPEG_TAR),https://ffmpeg.org/releases/ffmpeg-$(FFMPEG_VER).tar.xz,$(FFMPEG_SHA256)))
@@ -597,7 +614,7 @@ macos-deps:
 REL_APP := release/MHXXRecomp.app
 REL_ZIP := release/macOS-MHXXRecomp.$(VERSION).zip
 release: $(EXE)
-	@for l in sdl3 vulkan-loader shaderc ffmpeg; do [ "$$(cat $(DEPS)/.$$l 2>/dev/null)" = "$(MACOS_MIN)" ] || \
+	@for l in sdl3 vulkan-loader shaderc ffmpeg opus; do [ "$$(cat $(DEPS)/.$$l 2>/dev/null)" = "$(MACOS_MIN)" ] || \
 	    { echo "release: $$l for macOS $(MACOS_MIN) is not in $(DEPS): make macos-deps first"; exit 1; }; done
 	python3 tools/make_app.py --release --version $(VERSION) --min-macos $(MACOS_MIN) --libs $(DEPS)/lib \
 	    --gen-flags '$(GENFLAGS)' --gamelib-id $(GAMELIB_ID) $(B) $(REL_APP)
