@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 
 #include "rt.h"
+#include "interp.h"
 
 static bool is_dir(const char *p) {
     struct stat st;
@@ -87,6 +88,19 @@ static void apply(Apply *a, uint32_t off, const uint8_t *bytes, uint32_t len) {
     if (!len) return;
     if ((uint64_t)off + len > m->size) { a->bad++; return; }
     bool compiled = m == &g_modules[0] || m == &g_modules[1];  // (a subsdk's code is interpreted: it just changes)
+    // Like cheats.c, handle routines placed in padding between text and rodata.
+    // No compiled function covers this gap. Register just the complete guest words
+    // supplied by this patch, even when it crosses a segment boundary.
+    if (compiled && m->ro_off > m->text_off + m->text_size) {
+        uint32_t end = m->text_off + m->text_size;
+        uint32_t lo = ((off > end ? off : end) + 3u) & ~3u;
+        uint32_t hi = ((off + len < m->ro_off) ? off + len : m->ro_off) & ~3u;
+        if (lo < hi) {
+            interp_add_range(m->base + lo, m->base + hi);
+            LOG("[mods] %s: interpreted patch in %s padding from %x to %x (exclusive)\n",
+                a->mod, m->name, m->base + lo, m->base + hi);
+        }
+    }
     if (compiled && off < m->text_off + m->text_size && off + len > m->text_off) {  // code: see mods_patch_code
         if (npending == pending_cap) {
             pending_cap = pending_cap ? 2 * pending_cap : 256;
