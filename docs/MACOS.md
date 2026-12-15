@@ -57,6 +57,8 @@ make -j10 GAME=/path/to/game       # build/mhgurecomp, build/mhgugame.dylib, bui
 빌드 폴더: `run/mods`).
 
 메뉴 막대의 **Settings** 메뉴: 설정 파일 열기(⌘,), 설정·모드·치트·세이브 폴더 열기, 로그 보기. 게임 안 설정 메뉴는 F1입니다.
+밝기가 바뀌면 **fn + F1**을 누르세요. 혼자 사냥할 때는 **기타 → 몬스터 체력 배율 → [솔로 밸런스](manual.md#솔로-밸런스)**를
+켜고 저장하면 별도 파일 없이 마을 체력의 95%를 목표로 보정합니다. 기본은 꺼짐이며 2~4인 퀘스트에는 적용되지 않습니다.
 
 `SaveLocation`은 `save_0`의 상위 폴더입니다. 저장 후 재시작하면 새 위치에 `save_0`이 없거나 비어 있을 때 기본 폴더의
 세이브를 복사합니다. 기존 세이브는 덮어쓰지 않습니다. 복사에 실패하면 기본 폴더를 계속 사용하며 로그에 기록합니다.
@@ -122,7 +124,7 @@ python3 -m unittest discover -s tests
 make test-macos-save
 ```
 
-`make macos-deps`를 마친 뒤에는 `make test-settings test-settings-panel test-engine-modules test-cheats`도 실행할 수 있습니다.
+`make macos-deps`를 마친 뒤에는 `make test-settings test-settings-panel test-solo-balance test-engine-modules test-cheats`도 실행할 수 있습니다.
 
 ## 알려진 차이
 

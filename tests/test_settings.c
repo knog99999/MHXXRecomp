@@ -43,6 +43,7 @@ int main(int argc, char **argv) {
     assert(fabsf(c.fov - 1.1f) < 0.001f);
     assert(g_config.width == 900 && fabsf(g_config.fov - 1.6f) < 0.001f);
     assert(c.hp.quests == 2 && c.language == 2 && c.button_icons == 0);
+    assert(!c.hp.solo && c.hp.solo_village == .95f);
     assert(!strcmp(settings_text(c.language, "Language"), "언어"));
     assert(!config_restart_required(&c)); // Raw Auto/Desktop survives environment resolution.
     assert(fabsf(config_live_fov()-1.6f)<0.001f && fabsf(config_live_fps()-144.5f)<0.001f);
@@ -71,9 +72,11 @@ int main(int argc, char **argv) {
     assert(!config_restart_required(&c));  // Quest overrides are live (config_live_hp), as are the factors.
     HpScale live_hp; config_live_hp(&live_hp);
     assert(live_hp.quests == 1 && live_hp.quest[0].quest == c.hp.quest[0].quest);
+    c.hp.solo = 1; c.hp.solo_village = .85f;
     c.hp.scale[2] = 3.5f; c.hp.village = 1.5f; c.village_in_hub = 0;
     assert(config_save(&c, error, sizeof error) && !config_restart_required(&c));
     config_live_hp(&live_hp);
+    assert(live_hp.solo && live_hp.solo_village == .85f);
     assert(live_hp.scale[2] == 3.5f && config_live_hp_village() == 1.5f && !config_live_village_in_hub());
     assert(!config_restart_key("1Player") && !config_restart_key("HubHP") && !config_restart_key("VillageQuestsInHub"));
     c.ldn_port = 40123; snprintf(c.ldn_join, sizeof c.ldn_join, "10.0.0.7:40124"); c.sync_small_monsters = 1;
@@ -136,6 +139,7 @@ int main(int argc, char **argv) {
     assert(loaded.menu_scale == 170 && loaded.menu_confirm == MENU_CONFIRM_SOUTH);
     assert(config_live_menu_confirm() == MENU_CONFIRM_SOUTH);
     assert(loaded.fps == 120 && loaded.volume == 25 && loaded.hp.quests == 1);
+    assert(loaded.hp.solo && loaded.hp.solo_village == .85f);
     assert(loaded.hp.quest[0].quest == 102 && loaded.hp.quest[0].scale[3] == 4);
     assert(loaded.width == 0 && loaded.render_w == 0);
     assert(!loaded.confirm_exit && fabsf(loaded.fov - 1.2f) < 0.001f);

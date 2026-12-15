@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <zlib.h>
 
 #include "rt.h"
 
@@ -73,6 +74,20 @@ static Ent *arc_find(Arc *a, const char *name, uint32_t type) {
     for (int i = 0; i < a->n; i++)
         if (a->e[i].type == type && !strcmp(a->e[i].name, name)) return &a->e[i];
     return NULL;
+}
+
+// Read one fixed-size record from a player's archive. Merging still compares compressed bytes.
+bool arc_read_fixed(const char *path, const char *name, uint32_t type, void *dst, uint32_t size) {
+    Arc a;
+    bool ok = false;
+    if (arc_open(&a, path, false) && a.version == 17) {
+        Ent *e = arc_find(&a, name, type);
+        uLongf len = size;
+        if (e && (e->sf & 0x1fffffffu) == size)
+            ok = uncompress(dst, &len, e->blob, e->csize) == Z_OK && len == size;
+    }
+    arc_free(&a);
+    return ok;
 }
 
 static bool same(const Ent *a, const Ent *b) {

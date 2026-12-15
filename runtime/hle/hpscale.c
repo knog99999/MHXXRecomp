@@ -5,7 +5,7 @@
 // 1 = attack, 2 = the rest). Hooked there: for the HP column in a Hub-type quest the getter returns a copy of the
 // row with only the HP multiplier scaled, so attack, defense, size, stamina... stay as the quest made them; and for
 // column 2 one with the flinch multiplier scaled by the same factor (issue #4).
-// Village quests (numbers below 10000, and the village Prowler quests 100000-109999) are left alone: they are
+// Village quests (numbers below 10000, and the village Prowler quests 100000-109999) normally keep their HP. They are
 // played alone - unless posted in the Hub or the Hunters' Pub ([Village Quests], runtime/hle/villagehub.c): then
 // their HP grows with the hunters first (MHXX Recomp: x1 alone up to [Village Quests] HubHP with four, evenly between;
 // MHGU Recomp: HubHP whatever the number), then the factor for the number of hunters. Every other quest is
@@ -20,6 +20,7 @@
 #include "../config.h"
 #include "../hle.h"
 #include "../net/net.h"
+#include "solo_balance.h"
 
 // Game data (main, v1.4.0; runtime addresses)
 #define FN_NANDO_ROW  A_HPSCALE_FN_NANDO_ROW  // (monster, column) -> the monster's row of the difficulty table
@@ -28,6 +29,7 @@
 #define G_SELECTOR    A_G_SELECTOR  // sQuestSelector *: +A_SEL_JOINED the quest's join count (hunters; GU +0xd750)
 #define G_SPLAYER     A_G_SPLAYER  // sPlayer *: +0x1c the 4 player slots
 #define G_GAMECONTROL A_G_GAMECONTROL  // sGameControl *: +0x4c area type (0 Hub, 1-6 villages, 7 Hunters' Pub)
+#define EN_SPECIES    0xb5f0u     // MHXX 1.5.1: u16 species with variant, separate from the network ID
 #define EN_INFO       0x1428u     // enemy: status block pointer (+0x1b6 u16 network id; +0x39c HP row number)
 #define ROW_SIZE      32u
 #define RING          16u
@@ -67,19 +69,27 @@ static int hunters(void) {
     return n ? n : 1;
 }
 
-// The factor for a quest and number of hunters (the host's settings in a hub we joined).
-static float factor(uint32_t quest, int n, bool *from_host) {
-    HpScale own;  // ([Monster HP] as saved now)
-    config_live_hp(&own);
-    const HpScale *s = &own;
+// Snapshot the host multipliers under the lock. Never run a player's local profile on a guest
+// that has received settings from a host. An explicit Quest<ID> replaces the entire local factor.
+static float factor(uint32_t quest, int n, uint32_t em, const HpScale *own, bool *from_host) {
     pthread_mutex_lock(&g_lock);
     *from_host = g_have_host;
-    if (g_have_host) s = &g_host;
+    const HpScale *s = g_have_host ? &g_host : own;
     float f = s->scale[n - 1];
-    for (int i = 0; i < s->quests; i++)
-        if (s->quest[i].quest == quest) f = s->quest[i].scale[n - 1];
+    bool use_solo = !g_have_host && n == 1 && own->solo;
+    for (int i = 0; i < s->quests; i++) {
+        if (s->quest[i].quest == quest) {
+            f = s->quest[i].scale[n - 1];
+            use_solo = false;
+            break;
+        }
+    }
     pthread_mutex_unlock(&g_lock);
-    return f;
+    if (!use_solo) return f;
+    uint32_t species = sane(em) && kernel_mapped(em + EN_SPECIES, 2) ? LD16(em + EN_SPECIES) : 0;
+    bool small = species >= 0x1000 && species != 0xffff;
+    if (village_quest(quest)) return small ? 1.f : own->solo_village;
+    return small ? f : f * solo_hub_factor(quest, species, own->solo_village);
 }
 
 // A Village quest's HP from the Hub for n hunters: x1 alone, [Village Quests] HubHP with four (the host's in a hub we
@@ -117,11 +127,17 @@ static void nando_row(Cpu *c) {
     // (outside quests the getter gives a fixed row, not one of the table's)
     if (!sane(tbl) || row < LD32(tbl + 0x64) || row >= LD32(tbl + 0x64) + LD32(tbl + 0x68) * ROW_SIZE) return;
     uint32_t q = quest_no();
-    bool from_hub = g_town == 0 || g_town == 7;
-    if (!q || (village_quest(q) && !from_hub)) return;
-    int n = hunters();
+    int town = g_town;
+    bool from_hub = town == 0 || town == 7;
+    if (!q) return;
+    // A village can retain the last Hub party size. Only a Hub/Pub posting can have multiple hunters.
+    bool local_village = village_quest(q) && !from_hub;
+    HpScale own;
+    config_live_hp(&own);
+    int n = local_village && town >= 1 && town <= 6 ? 1 : hunters();
+    if (local_village && (!own.solo || n > 1)) return;
     bool host;
-    float v = village_quest(q) ? village_factor(n) : 1.0f, f = v * factor(q, n, &host);
+    float v = village_quest(q) ? village_factor(n) : 1.0f, f = v * factor(q, n, em, &own, &host);
     uint32_t at = column == 0 ? 0u : COL_STAGGER_OFF;
     float base = f32(LD32(row + at));
     uint32_t info = sane(em) ? LD32(em + EN_INFO) : 0;
@@ -212,6 +228,7 @@ void hpscale_aux_received(const void *data, uint32_t len) {
 
 void hpscale_init(void) {
     PORT_OFF(HPSCALE, "hpscale");
+    if (g_config.hp.solo) solo_balance_init();
     g_ring = hle_alloc(ROW_SIZE * RING);
     fnhook_set(FN_NANDO_ROW, hle_register("hpscale:nando_row", nando_row));
 }

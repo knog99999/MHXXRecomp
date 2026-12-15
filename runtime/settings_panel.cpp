@@ -379,6 +379,8 @@ bool equal(const Config &a, const Config &b) {
     SAME(updates);
     SAME(hp.village);
     SAME(hp.stagger);
+    SAME(hp.solo);
+    SAME(hp.solo_village);
     SAME(hp.quests);
 #undef SAME
     if (memcmp(a.pad_binds, b.pad_binds, sizeof a.pad_binds))
@@ -1505,6 +1507,13 @@ std::vector<Row> main_rows() {
         r.back().help = tr("A Village quest's monster HP from the Hub: x1 alone, this with four hunters, evenly between (2.0: x1.33 with two, x1.67 with three). The hunter factors above multiply it again.");
         add_bool(r, "hp.stagger", "Scale flinch and part breaks", &c.hp.stagger, ini("ScaleStagger"));
         r.back().help = tr("Flinch and part break (and tail cut) thresholds get the same multiplier as the HP, so a tougher monster doesn't flinch or break more often. In a hub the host's setting is used.");
+        add_bool(r, "hp.solo", "Solo balance", &c.hp.solo, ini("SoloBalance"));
+        r.back().help = tr("Match large monster HP to Village quests when hunting alone. Leave 1 Hunter at 1.0. Multiplayer is unchanged.");
+        if (c.hp.solo) {
+            number(r, "hp.solo.village", tr("Solo Village HP"), &c.hp.solo_village, lo("VillageHP"), hi("VillageHP"),
+                   .05f, ini("VillageHP"));
+            r.back().help = tr("Target relative to Village HP. Hub quests use your game files to estimate it. A custom solo_balance.tsv sets Hub factors directly.");
+        }
         action(r, "hp.advanced", tr("Per-quest overrides"), []() { s.advanced = !s.advanced; });
         r.back().help = per_quest;
         if (s.advanced) {
