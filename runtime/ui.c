@@ -56,6 +56,16 @@ static void start_launcher(void) {
 }
 static SDL_AtomicInt away;
 bool ui_window_away(void) { return SDL_GetAtomicInt(&away) != 0; }
+#ifdef MHXX_IPAD
+// UIKit can suspend the app as soon as it returns from the event handler.
+// Stop presenting Metal frames there, without waiting for the event queue.
+static bool ipad_lifecycle(void *unused, SDL_Event *event) {
+    (void)unused;
+    if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND) SDL_SetAtomicInt(&away, 1);
+    if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND) SDL_SetAtomicInt(&away, 0);
+    return true;
+}
+#endif
 #ifdef __ANDROID__
 bool android_import(int what, bool running);  // (runtime/platform/android.c)
 int android_take_picked(char *out, size_t size);
@@ -185,6 +195,9 @@ static void paint_black(void) {
 }
 
 static void set_fullscreen(bool on) {
+#ifdef MHXX_IPAD
+    (void)on;  // UIKit manages the display.
+#else
     bool was = SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN;
     if (on && !was) SDL_GetWindowSize(window, &win_w, &win_h);
     if (on && g_config.display_mode == DISPLAY_FULLSCREEN) {
@@ -212,6 +225,7 @@ static void set_fullscreen(bool on) {
         SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     }
     if (on && !overlay_menu_open() && !chat_active()) SDL_HideCursor(); else SDL_ShowCursor();
+#endif
 }
 
 // The window's icon. Windows takes it from the exe (extras/icon/mhgurecomp.rc) and Android from the launcher icon, so only
@@ -319,6 +333,10 @@ static void set_window_icon(void) {}
 #endif
 
 void ui_init(void) {
+#ifdef MHXX_IPAD
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+#endif
     // (text entries draw the IME's composing syllable themselves, textinput.c: no IME window of the system's at the
     // window's corner. Read when the video starts, so before SDL_Init.)
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition,candidates");
@@ -342,6 +360,10 @@ void ui_init(void) {
 #ifdef __ANDROID__
     if (g_config.save_dir[0]) g_save_dir = g_config.save_dir;  // ([Android] SaveFolder: MHGU_SAVE_DIR still wins, fs.c)
     android_config_loaded();
+#elif defined(MHXX_IPAD)
+    // A copied desktop INI can contain a path outside the app's sandbox.
+    g_config.save_location[0] = 0;
+    if (!SDL_AddEventWatch(ipad_lifecycle, NULL)) FATAL("SDL_AddEventWatch: %s\n", SDL_GetError());
 #else
     if (g_config.save_location[0]) {  // ([Application] SaveLocation: MHGU_SAVE_DIR still wins, fs.c)
         static char save[1100];
@@ -362,7 +384,10 @@ void ui_init(void) {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, g_config.background_input ? "1" : "0");
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) FATAL("SDL_InitSubSystem: %s\n", SDL_GetError());
     win_w = g_config.width, win_h = g_config.height;
-#ifdef __ANDROID__
+#ifdef MHXX_IPAD
+    const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+    if (mode) { win_w = mode->w; win_h = mode->h; }
+#elif defined(__ANDROID__)
     // (a resizable window may turn any way on Android, whatever the manifest says: landscape only. The window
     // fills the screen there, so the settings' size does not apply.)
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
@@ -370,16 +395,21 @@ void ui_init(void) {
     fit_desktop(&win_w, &win_h);
 #endif
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#ifdef MHXX_IPAD
+    flags |= SDL_WINDOW_BORDERLESS | SDL_WINDOW_FULLSCREEN;
+#endif
 #ifndef MHGU_NULL_BACKEND
     flags |= SDL_WINDOW_VULKAN;
 #endif
     // (hidden until it has its full-screen mode and is painted black: else, before the game shows its first frame, the
     // window shows white - nothing has drawn on it yet - at its windowed size and then full screen)
     bool hidden = getenv("MHGU_HIDDEN") != NULL;
+#ifndef MHXX_IPAD
     flags |= SDL_WINDOW_HIDDEN;
+#endif
     window = SDL_CreateWindow(GAME_NAME, win_w, win_h, flags);
     if (!window) FATAL("SDL_CreateWindow: %s\n", SDL_GetError());
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(MHXX_IPAD)
     float a = (float)g_config.render_w / (float)g_config.render_h;
     SDL_SetWindowAspectRatio(window, a, a);
     fit_picture();
@@ -391,7 +421,7 @@ void ui_init(void) {
         SDL_SyncWindow(window);
         paint_black();
     }
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(MHXX_IPAD)
     plat_menu_init();
 #endif
 }
@@ -434,7 +464,11 @@ int ui_run(void) {
         if (action == 20) { LOG("exit to launcher\n"); start_launcher(); plat_exit(0); }
         if (action == 21) overlay_request_close();  // (B on the title's Main Menu: runtime/hle/title_exit.c)
         if (action == 2) {
-#ifdef __APPLE__
+#ifdef MHXX_IPAD
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, GAME_NAME,
+                                     "저장한 설정을 적용하려면 앱을 완전히 종료하고 다시 열어 주세요.", window);
+            continue;
+#elif defined(__APPLE__)
             if (plat_restart_game()) quit();  // (the app again through LaunchServices: darwin_menu.m)
 #else
             if (restart_application()) plat_exit(0);

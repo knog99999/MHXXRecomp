@@ -16,6 +16,12 @@ static const GameLibTables *g_tables;
 
 bool gamelib_load(char *why, size_t why_size) {
     if (g_tables) return true;
+#ifdef MHXX_IPAD
+    // The game code is part of the signed executable, never loaded from Documents.
+    extern const GameLibTables *mhgugame_tables(void);
+    const char *path = "embedded game code";
+    GameLibEntry entry = mhgugame_tables;
+#else
     char path[1100];
     const char *env = getenv("MHGU_GAME_LIB");
     if (env && *env) {
@@ -42,6 +48,7 @@ bool gamelib_load(char *why, size_t why_size) {
     GameLibEntry entry = (GameLibEntry)dlsym(h, GAMELIB_ENTRY);
 #endif
     if (!entry) { snprintf(why, why_size, "%s: not game code", path); return false; }
+#endif
     const GameLibTables *t = entry();
     if (!t || t->abi != GAMELIB_ABI || !t->id || strcmp(t->id, GAMELIB_ID)) {
         snprintf(why, why_size, "%s was built for another version of the runtime: rebuild it (make)", path);

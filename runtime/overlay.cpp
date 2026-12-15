@@ -387,6 +387,7 @@ static void forge_style(ImGuiStyle &style) {  // Forge's own (source/forge/graph
     c[ImGuiCol_NavWindowingDimBg] = c[ImGuiCol_ModalWindowDimBg] = dim;
 }
 
+#ifndef MHXX_IPAD
 // Hangul for the Korean settings menu ([Application] Language = Korean): a font with it merged into the menu's, its
 // glyphs loaded as they are drawn (ImGui 1.92). fonts/menu.ttf in the game folder (any .ttf / .otf / .ttc), else the
 // system's: Malgun Gothic on Windows, Apple SD Gothic Neo on macOS, Noto Sans CJK or Nanum Gothic on Linux and
@@ -424,6 +425,8 @@ static const char *korean_font(void) {
     return nullptr;
 }
 
+#endif
+
 // Japanese the Hangul font lacks (a Japanese hunter's name in voice chat's names): Windows' own Japanese fonts, merged
 // after it (so only for what it has no glyph for). Noto Sans CJK (Linux, Android) has Japanese already.
 static const char *japanese_font(void) {
@@ -457,6 +460,19 @@ void overlay_init(const char *font_path, float font_size, int menu_key) {
     cfg.SizePixels = g_font_size;
     ImFont *font = font_path ? io.Fonts->AddFontFromFileTTF(font_path, g_font_size, &cfg) : nullptr;
     if (!font) io.Fonts->AddFontDefaultVector(&cfg);
+#ifdef MHXX_IPAD
+    // iPadOS doesn't expose the desktop font files. Reuse the copy already
+    // embedded for the Korean patch. The font atlas must not free this memory.
+    {
+        extern const unsigned char mhxx_paperlogy_ttf[] asm("_mhxx_paperlogy_ttf");
+        extern const unsigned char mhxx_paperlogy_ttf_end[] asm("_mhxx_paperlogy_ttf_end");
+        ImFontConfig merge;
+        merge.MergeMode = true;
+        merge.FontDataOwnedByAtlas = false;
+        io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(mhxx_paperlogy_ttf),
+                                       int(mhxx_paperlogy_ttf_end - mhxx_paperlogy_ttf), g_font_size, &merge);
+    }
+#else
     if (const char *ko = korean_font()) {
         ImFontConfig merge;
         merge.MergeMode = true;
@@ -465,6 +481,7 @@ void overlay_init(const char *font_path, float font_size, int menu_key) {
         LOG("[overlay] Hangul font %s%s\n", ko, ok ? "" : ": could not be read");
     } else
         LOG("[overlay] no Hangul font found (put one at fonts/menu.ttf): Korean shows as boxes\n");
+#endif
     if (const char *ja = japanese_font()) {
         ImFontConfig merge;
         merge.MergeMode = true;

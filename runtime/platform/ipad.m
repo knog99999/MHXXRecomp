@@ -1,0 +1,46 @@
+// The app's Documents directory is exposed via Finder and Files. Keep the app
+// bundle read-only and store no absolute container paths across installations.
+#import <Foundation/Foundation.h>
+#include <SDL3/SDL.h>
+#include <unistd.h>
+#include "../platform.h"
+
+bool plat_user_dir(char *buf, size_t size) {
+    NSURL *dir = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory
+                                                     inDomains:NSUserDomainMask].firstObject;
+    return dir && [dir getFileSystemRepresentation:buf maxLength:size];
+}
+
+bool ipad_setup_documents(void) {
+    @autoreleasepool {
+        char path[PATH_MAX];
+        if (!plat_user_dir(path, sizeof path) || chdir(path) != 0) {
+            plat_error_box("앱의 문서 폴더를 열 수 없습니다.");
+            return false;
+        }
+        NSFileManager *fs = NSFileManager.defaultManager;
+        for (NSString *name in @[@"data", @"save", @"mods", @"textures/load"]) {
+            NSError *error = nil;
+            if (![fs createDirectoryAtPath:name withIntermediateDirectories:YES attributes:nil error:&error]) {
+                plat_error_box(error.localizedDescription.UTF8String);
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
+bool ipad_retry_files(const char *message) {
+    // A first launch without data must leave a visible, usable app, including
+    // after importing files from Finder while it is still running.
+    char text[1500];
+    snprintf(text, sizeof text, "파일 앱에서 ‘나의 iPad → 몬스터헌터 더블크로스 → data’에 일본판 1.5.1의 "
+             "exefs와 romfs 폴더를 넣어 주세요. 복사가 끝나면 다시 확인을 누르세요.\n\n%s", message);
+    const SDL_MessageBoxButtonData button = {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "다시 확인"};
+    const SDL_MessageBoxData box = {
+        .flags = SDL_MESSAGEBOX_INFORMATION, .title = "게임 파일 확인", .message = text,
+        .numbuttons = 1, .buttons = &button
+    };
+    int result = 0;
+    return SDL_ShowMessageBox(&box, &result) && result == 1;
+}

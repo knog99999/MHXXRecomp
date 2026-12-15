@@ -1613,12 +1613,14 @@ std::vector<Row> main_rows() {
         r.back().help = tr("When a quest is over, the right stick's click (keyboard: Alt) skips the wait and the closing screens and goes to the results.");
         add_bool(r, "quest.skip.online", "R3 skip in multiplayer (all must press)", &c.quest_skip_online, ini("QuestClearSkipOnline"));
         r.back().help = tr("With other players: everyone returns at once when all the hunters in the quest have pressed R3. Until then the wait goes on as usual. Everyone needs this on.");
+#ifndef MHXX_IPAD
         add_choice(r, "updates", "Updates", c.updates, {tr("Ask"), tr("Auto"), tr("Off")},
                    [](int v) { c.updates = v; }, ini("Updates"));
         add_bool(r, "update.notice", "Update notice in game", &c.update_notice, ini("UpdateNotice"));
         r.back().help = tr("A small note at the bottom left while you play when a new version is out. Update from the launcher.");
+#endif
         add_bool(r, "bonus", "Bonus content", &c.bonus_content, ini("BonusContent"));
-#ifndef __ANDROID__  // (Android: its own tab's Save folder)
+#if !defined(__ANDROID__) && !defined(MHXX_IPAD)
         header(r, "save.header", tr("Save data"));
         text(r, "save.location", "Save folder", c.save_location, sizeof c.save_location,
              *c.save_location ? c.save_location : tr("Default folder"), ini("SaveLocation"));

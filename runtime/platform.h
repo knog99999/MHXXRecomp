@@ -51,7 +51,10 @@ _Noreturn void plat_hard_exit(int code);
 // Started without a game folder: work in the executable's folder; log to log.txt there when there is no terminal
 // (plat_fatal_notice then tells the player about a fatal error).
 void plat_standalone(void);
-#ifdef __APPLE__
+#ifdef MHXX_IPAD
+bool ipad_setup_documents(void);
+bool ipad_retry_files(const char *message);
+#elif defined(__APPLE__)
 bool plat_in_app_bundle(void);  // running from a macOS .app (runtime/platform/darwin.c)
 // Seed an empty save location from the default one. On failure keep using the original.
 bool plat_prepare_save(const char *from, const char *to);

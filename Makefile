@@ -9,6 +9,7 @@
 #                                                   start build/mhxx-launcher.exe
 # build/ holds only the game folder (what a player copies); the compiler's files go to obj/.
 #   make PLATFORM=android ABI=arm64-v8a|x86_64      the Android APK instead (android/android.mk): build-android/
+#   make PLATFORM=ipad                             local iPad executable + Xcode signing project (docs/IPAD.md)
 UNAME := $(shell uname -s)
 ifneq ($(filter MINGW% MSYS% CYGWIN% Windows_NT,$(UNAME) $(OS)),)
 PLATFORM := windows
@@ -38,6 +39,11 @@ endif
 # SHA-256 of standard input: sha256sum (macOS 14 and newer, Linux, MSYS2), or Perl's shasum (macOS 13 has only that)
 SHA256SUM := $(if $(shell command -v sha256sum 2>/dev/null),sha256sum,shasum -a 256)
 ANDROID  := $(filter android,$(PLATFORM))
+ifeq ($(PLATFORM),ipad)
+B        ?= build-ipad
+O        ?= obj-ipad
+GENARCH  ?=
+endif
 ABI      ?= arm64-v8a
 
 GAME     ?= ../mhxx/game
@@ -168,6 +174,8 @@ WINDRES  ?= $(if $(shell command -v llvm-windres 2>/dev/null),llvm-windres,windr
 ICON_RES := $(O)/icon.res.o
 else ifeq ($(PLATFORM),android)
 include android/android.mk
+else ifeq ($(PLATFORM),ipad)
+include ipad/ipad.mk
 else ifeq ($(PLATFORM),darwin)
 # Built for macOS $(MACOS_MIN) and newer, against SDL3, FFmpeg, shaderc and the Vulkan loader that tools/macos_deps.sh
 # built for it in $(DEPS) (make macos-deps; Homebrew's load only on the macOS they were installed on). From Homebrew:
@@ -240,7 +248,7 @@ SHADER_ID := $(shell cat $(SHADER_SRCS) | tr -d '\r' | $(SHA256SUM) | cut -c1-16
 VERSION ?= $(shell git describe --tags 2>/dev/null || echo unknown)
 
 RT_OBJ   = $(patsubst runtime/%.c,$(O)/rt/%.o,$(RT_SRC)) $(patsubst runtime/%.m,$(O)/rt/%.o,$(RT_OBJC)) $(RT_CXX) $(O)/rt/overlay.o $(O)/rt/settings_panel.o $(IMGUI_OBJ) \
-           $(O)/updater/sha256.o $(O)/updater/http.o $(O)/updater/json.o $(ICON_RES) $(RNNOISE_OBJ)
+           $(O)/updater/sha256.o $(if $(filter ipad,$(PLATFORM)),,$(O)/updater/http.o $(O)/updater/json.o) $(ICON_RES) $(RNNOISE_OBJ)
 # RNNoise 0.1.1 (third_party/rnnoise, BSD): voice chat's noise suppression (runtime/voice.c)
 RNNOISE_SRC := $(addprefix third_party/rnnoise/src/,denoise.c rnn.c rnn_data.c pitch.c kiss_fft.c celt_lpc.c)
 RNNOISE_OBJ := $(patsubst third_party/rnnoise/src/%.c,$(O)/rnnoise/%.o,$(RNNOISE_SRC))
@@ -290,8 +298,12 @@ else
 RT_CXX   := $(O)/rt/nvn/vulkan/vma.o $(FSR_OBJ)
 endif
 
+ifeq ($(PLATFORM),ipad)
+all: ipad-project
+else
 all: $(EXE) $(if $(GEN_SRC),$(GAMELIB)) $(if $(filter windows,$(PLATFORM)),bundle) \
      $(if $(ANDROID),apk,data licenses pipelist $(if $(filter darwin,$(PLATFORM)),,launcher texextract))
+endif
 
 ifeq ($(PLATFORM),darwin)
 # Discard unrelated loader and interpreter code so the test needs no game files.
@@ -475,6 +487,9 @@ $(1):
 	echo "$(3)  $$@.part" | $(SHA256SUM) -c -
 	mv -f $$@.part $$@
 endef
+ifeq ($(PLATFORM),ipad)
+$(eval $(call FETCH,$(MVK_TAR),$(MVK_URL),$(MVK_SHA256)))
+endif
 $(eval $(call FETCH,$(FFMPEG_TAR),https://ffmpeg.org/releases/ffmpeg-$(FFMPEG_VER).tar.xz,$(FFMPEG_SHA256)))
 $(eval $(call FETCH,$(SDL3_TAR),https://github.com/libsdl-org/SDL/releases/download/release-$(SDL3_VER)/SDL3-$(SDL3_VER).tar.gz,$(SDL3_SHA256)))
 $(eval $(call FETCH,third_party/shaderc/shaderc-$(SHADERC_VER).tar.gz,https://github.com/google/shaderc/archive/refs/tags/v$(SHADERC_VER).tar.gz,f06ce5bcca94e5df7f34e115743597d0ad2e13c5fe9213c67dc8c76031241947))
@@ -577,10 +592,12 @@ $(B)/licenses/shaderc.txt: $(SHADERC_DIR)/.built
 	   for f in LICENSE third_party/glslang/LICENSE.txt third_party/spirv-tools/LICENSE third_party/spirv-headers/LICENSE; do \
 	     echo; echo "==== $$f"; echo; cat $(SHADERC_DIR)/src/$$f; done; } > $@
 
+ifneq ($(PLATFORM),ipad)
 $(GAMELIB): $(GEN_OBJ) | $(EXE)
 	@mkdir -p $(O)
 	$(CC) $(GAMELIB_LDFLAGS) -o $(O)/gamelib.tmp $^
 	mv -f $(O)/gamelib.tmp $@
+endif
 
 PY := $(firstword $(wildcard tools/venv/Scripts/python.exe) $(wildcard tools/venv/bin/python) python3)
 
@@ -661,7 +678,7 @@ BONUS ?= $(wildcard $(B)/bonus/system)
 ANDROID_DIST ?= $(if $(filter windows,$(PLATFORM)),$(wildcard $(if $(ANDROID_HOME),$(shell cygpath -u '$(ANDROID_HOME)'),/c/Android/Sdk)/ndk/*))
 CHECK_VERSION = @echo '$(VERSION)' | grep -Eq '^[0-9]+(\.[0-9]+)*$$' || \
 	{ echo "dist: '$(VERSION)' is not a release version: make dist VERSION=<the release's tag, e.g. 0.10.4>"; exit 1; }
-ifndef ANDROID
+ifeq ($(filter android ipad,$(PLATFORM)),)
 dist: all
 	$(CHECK_VERSION)
 	$(PY) tools/dist.py $(B) $(DIST) $(PLATFORM) $(VERSION) $(if $(BONUS),--bonus "$(BONUS)")

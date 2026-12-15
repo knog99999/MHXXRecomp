@@ -21,8 +21,8 @@
 #include "app_actions.h"
 #include "net/discord.h"
 #include "updatecheck.h"
-#ifdef __ANDROID__
-#include <SDL3/SDL_main.h>  // (main becomes SDL_main, which SDL's Java activity calls in libmain.so)
+#if defined(__ANDROID__) || defined(MHXX_IPAD)
+#include <SDL3/SDL_main.h>  // SDL_main runs under the Java activity or UIKit.
 #endif
 
 #ifndef MHGU_VERSION
@@ -35,6 +35,9 @@ const char *g_game_dir = "game";  // folder holding exefs/ and romfs/ (the playe
 // where the player puts the game files, for the messages below
 #ifdef __ANDROID__
 #define DATA_FOLDER "Android/data/io.github.mhxxrecomp.app/files/data on this device"
+#define DATA_SUB(s) "data/" s
+#elif defined(MHXX_IPAD)
+#define DATA_FOLDER "the app's data folder in Files"
 #define DATA_SUB(s) "data/" s
 #elif defined(__APPLE__)
 #define DATA_FOLDER "the data folder next to mhgurecomp"
@@ -62,10 +65,16 @@ static void rtld_init_main(Cpu *c) {  // (then the mods' subsdks, in the order r
     for (int i = 2; i < g_nexefs; i++) module_init(c, &g_modules[i]);
 }
 
-// Claim the guest window before anything else can map there.
-__attribute__((constructor(101))) static void reserve_guest_space(void) {
+// Desktop uses a fixed window. On iPadOS reserve it after setting up the log.
+#ifndef MHXX_IPAD
+__attribute__((constructor(101)))
+#endif
+static void reserve_guest_space(void) {
     if (plat_reserve_guest(GUEST_BASE, GUEST_SPACE)) return;
-    fprintf(stderr, "FATAL: the guest address window at %llx is not free\n", GUEST_BASE);
+    fprintf(stderr, "FATAL: cannot reserve guest address window at %llx\n", (unsigned long long)GUEST_BASE);
+#ifdef MHXX_IPAD
+    plat_error_box("게임 실행에 필요한 가상 메모리를 확보하지 못했습니다.");
+#endif
     exit(1);
 }
 
@@ -231,6 +240,9 @@ int main(int argc, char **argv) {
     }
     ui_capture_launch_args(argc, argv);
     plat_init();
+#ifdef MHXX_IPAD
+    if (!ipad_setup_documents()) return 1;
+#endif
     setvbuf(stderr, NULL, _IONBF, 0);
     bool given = false;
     for (int i = 1; i < argc; i++)
@@ -253,7 +265,7 @@ int main(int argc, char **argv) {
         g_game_dir = data;
         mods_make_dir();
         cheats_make_dir();
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(MHXX_IPAD)
         engine_modules_make_dir();
 #endif
         static char save[1024];
@@ -263,7 +275,7 @@ int main(int argc, char **argv) {
         } else {
             fprintf(stderr, "[main] no user data folder: saves go to save\\ beside the executable\n");
         }
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(MHXX_IPAD)
         {  // (or in MHGU_HOME's data/: a macOS release app has no game files inside)
             char main_path[1200];
             struct stat st;
@@ -273,7 +285,7 @@ int main(int argc, char **argv) {
         }
 #endif
         for (char msg[900]; game_files_problem(data, msg, sizeof msg);) {
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(MHXX_IPAD)
             if (plat_in_app_bundle() && !strncmp(msg, "The game files were not found", 29)) {
                 // (the player's folder is MHGU_HOME: open its data folder for them)
                 snprintf(msg, sizeof msg, "The game files were not found. Put your own dump's exefs and romfs folders "
@@ -286,19 +298,26 @@ int main(int argc, char **argv) {
 #ifdef __ANDROID__
             if (android_offer_import(msg, data, sizeof data)) continue;  // (from a folder the player picked: check again)
 #endif
+#ifdef MHXX_IPAD
+            if (ipad_retry_files(msg)) continue;
+#else
             plat_error_box(msg);
+#endif
             return 1;
         }
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(MHXX_IPAD)
         // a release app carries no game code: it builds it from these files on the player's Mac, once
         if (plat_in_app_bundle() && !plat_gamecode_ready(data)) return 1;
 #endif
     }
     LOG("MHXX Recomp %s\n", MHGU_VERSION);
+#ifdef MHXX_IPAD
+    reserve_guest_space();
+#endif
     { void fnprof_init(void); fnprof_init(); }
     crash_handler_install();
     ui_init();
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(MHXX_IPAD)
     // running.flag beside the game while it runs, gone when it quits as it should (exit, the menu, closing the window):
     // left there, the launcher knows the game crashed or was killed and offers a problem report
     {
