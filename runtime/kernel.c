@@ -10,6 +10,9 @@
 #include "kernel.h"
 #include "forge.h"
 #include "platform.h"
+#ifdef MHXX_IPAD
+#include "platform/ipad_pacing.h"
+#endif
 
 // ------------------------------------------------------------------ results
 #define R_OK_ 0
@@ -618,6 +621,9 @@ static void svc_impl(Cpu *c, uint32_t imm, uint32_t pc) {
     case 0x0B: {  // SleepThread(ns r0:r1)
         int64_t ns = (int64_t)(((uint64_t)r[1] << 32) | r[0]);
         if (ns <= 0) { sched_yield(); break; }
+#ifdef MHXX_IPAD
+        ns = ipad_frame_sleep_ns(c, ns);
+#endif
         uint64_t now = plat_now_ns();
         plat_sleep_until_ns(now + (uint64_t)ns);
         g_blocked_ns += plat_now_ns() - now;

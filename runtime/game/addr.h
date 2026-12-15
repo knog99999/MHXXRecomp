@@ -32,6 +32,9 @@
 #define A_G_SQUEST                           0x1aac1c0u  // MHXX 1.5.1 (as sEnemy; +0xa4 in its users as in GU's). GU 1.4.0: 0x1a8ad90  sQuest *: +0xa4 cQuestData * of the quest being played (+0x8 quest number)
 #define A_G_SYSTEM                           0x2348764u  // MHXX 1.5.1 (read +0x68 at 0x8717ec, 0x92bea4; checked live 2026-11-06: +0x38 60.0, +0x3c 30.0 target, +0x44 ~30.0 measured). GU 1.4.0: 0x2326764  engine system object *: +0x68 the frame step in 60 fps frames
 
+// ---- runtime/platform/ipad_pacing.h
+#define A_FRAME_SLEEP_RET                    0xd9a744u  // MHXX 1.5.1: frame limiter's SleepThread, before the final clock poll
+
 // ---- runtime/hle/buffcycle.c
 #define BUFFCYCLE_PORTED (A_G_SYSTEM)  // (and its tools/gen.py MHXX_PATCHES)
 
