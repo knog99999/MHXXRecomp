@@ -94,10 +94,13 @@ has_licenses shaderc || { shaderc_src; keep_licenses shaderc "$SRC/shaderc" LICE
 
 # runtime/voice.c: Opus, static (the Makefile links $(DEPS)/lib/libopus.a when it is there; without it voice chat is off)
 opus_src() { fetch "https://github.com/xiph/opus/releases/download/v$OPUS_VERSION/opus-$OPUS_VERSION.tar.gz" opus; }
-if ! built opus; then
+# (-ffile-prefix-map: Opus's asserts keep __FILE__, so without it the game holds this Mac's source path and make_app
+# refuses the release. A libopus.a built before that, which names $SRC, is built again)
+if ! built opus || grep -q "$SRC/opus" "$PREFIX/lib/libopus.a" 2>/dev/null; then
     opus_src
+    rm -rf "$SRC/opus/_build"
     cmake_build "$SRC/opus" -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_SHARED_LIBRARY=OFF -DOPUS_BUILD_TESTING=OFF \
-        -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_INSTALL_CMAKE_CONFIG_MODULE=OFF
+        -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_INSTALL_CMAKE_CONFIG_MODULE=OFF -DCMAKE_C_FLAGS="-ffile-prefix-map=$SRC/opus=."
     done_ opus
 fi
 has_licenses Opus || { opus_src; keep_licenses Opus "$SRC/opus" COPYING; }
