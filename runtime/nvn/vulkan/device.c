@@ -53,7 +53,13 @@ void vk_lock(void) {
     if (g_vk_owner != pthread_self()) g_vk_owner = pthread_self();  // (re-entry by the holder: leave it recorded)
 }
 
-void vk_unlock(void) { pthread_mutex_unlock(&g_vk_mutex); }
+// (the owner cleared first: a stale owner let exit_handler, on the thread that last held it, skip waiting for the
+// thread holding it now and tear the device down under it)
+void vk_unlock(void) {
+    static const pthread_t nobody;
+    g_vk_owner = nobody;
+    pthread_mutex_unlock(&g_vk_mutex);
+}
 
 // ================================================================== instance / device
 static VKAPI_ATTR VkBool32 VKAPI_CALL debug_cb(VkDebugUtilsMessageSeverityFlagBitsEXT sev, VkDebugUtilsMessageTypeFlagsEXT type,

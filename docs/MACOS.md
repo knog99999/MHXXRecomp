@@ -8,7 +8,9 @@ Windows 빌드는 바뀌지 않습니다: 맥 전용 동작은 `__APPLE__`이나
 
 ## 1. 도구
 
-- Apple Silicon Mac, macOS 13 이상
+- Apple Silicon Mac, macOS 13 이상 (Intel Mac은 지원하지 않습니다. 터미널이 Rosetta로 열리게 설정돼 있으면
+  `make`가 바로 멈추니, Finder에서 터미널 앱의 정보 가져오기 > "Rosetta를 사용하여 열기"를 끄세요.)
+- 저장소 폴더 경로에 공백이 없어야 합니다(예: `~/dev/MHXXRecomp`는 되고 `~/My Games/MHXXRecomp`는 안 됨).
 - Xcode(또는 Command Line Tools: `xcode-select --install`)
 - [Homebrew](https://brew.sh/)에서:
   ```bash
@@ -26,8 +28,11 @@ Windows 빌드는 바뀌지 않습니다: 맥 전용 동작은 `__APPLE__`이나
 make macos-deps
 ```
 
-SDL3, Vulkan 로더, shaderc, FFmpeg(동영상에 필요한 부분만)를 macOS 13용으로 소스에서 빌드해
+SDL3, Vulkan 로더, shaderc, FFmpeg(동영상에 필요한 부분만), Opus(음성 채팅)를 macOS 13용으로 소스에서 빌드해
 `third_party/macos-deps/`에 넣습니다(몇 분). 지우면 다시 빌드합니다.
+
+예전에 `make macos-deps`를 한 적이 있다면 한 번 더 실행하세요. 이미 있는 라이브러리는 건너뛰고 Opus만 빌드합니다.
+Opus가 없으면 게임은 그대로 빌드되지만 음성 채팅이 꺼집니다.
 
 ## 3. 게임 코드와 빌드
 
@@ -91,6 +96,23 @@ make release VERSION=0.11.1
 `~/Library/Application Support/MHXXRecomp/data`에 자기 `exefs`, `romfs`를 넣으면, 첫 실행 때 그 Mac에서 게임 코드를
 빌드합니다(`tools/build_gamecode.py`, Apple Command Line Tools 필요).
 
+### 받은 앱이 열리지 않을 때 (Gatekeeper)
+
+배포용 앱은 Apple 개발자 인증서 없이 서명(애드혹 서명)되어 있어서, 인터넷에서 받은 zip을 풀고 처음 열면
+"Apple은 'MHXXRecomp'에 Mac에 손상을 입히거나 개인정보를 침해할 수 있는 악성 코드가 없음을 확인할 수 없습니다"나
+"손상되었기 때문에 열 수 없습니다"가 뜹니다. 둘 중 하나로 엽니다.
+
+- **시스템 설정에서**: 앱을 한 번 열어 경고를 닫은 뒤, 시스템 설정 > 개인정보 보호 및 보안 > 맨 아래 보안 항목의
+  **"그래도 열기"**를 누르고 암호를 입력합니다. (macOS 14 이하에서는 Finder에서 앱을 Control-클릭 > 열기로도 됩니다.)
+- **터미널에서**: 받은 표시(quarantine)를 지웁니다. "손상되었다"는 메시지는 이 방법으로만 풀립니다.
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/MHXXRecomp.app
+  ```
+
+앱을 응용 프로그램 폴더로 옮긴 뒤에 하세요. 다운로드 폴더에서 바로 열면 macOS가 앱을 임시 위치에서 실행해서
+(App Translocation) 첫 실행 때 게임 코드 빌드가 느려지거나 실패할 수 있습니다. 직접 빌드한 앱(`make app`)은
+이 과정이 필요 없습니다.
+
 ## 게임 파일 없이 테스트하기
 
 아래 두 명령은 라이브러리를 빌드하기 전에도 실행할 수 있습니다. 경로 테스트는 합성 모듈을 쓰고 세이브 테스트는 임시 폴더에서 동작합니다.
@@ -107,4 +129,15 @@ make test-macos-save
 - 처음 실행하면 셰이더를 Metal용으로도 준비하느라 몇 분 동안 끊김이 더 있습니다(백그라운드에서 진행, 다음 실행부터는 macOS가
   캐시해 둠).
 - MHGU 맥 포트의 MetalFX 업스케일러와 네이티브 설정 창은 아직 옮기지 않았습니다. FSR 3.1은 그대로 씁니다.
-- 런처(게임 파일 설치, 고해상도 텍스처, 업데이트)는 Windows 전용입니다.
+- 런처(게임 파일 설치, 고해상도 텍스처 만들기 버튼, 업데이트)는 Windows 전용입니다. 고해상도 텍스처는 명령어로
+  만들 수 있습니다:
+  ```bash
+  make texextract
+  build/mhxx-texextract /path/to/game/romfs ../textures_all2
+  tools/venv/bin/python -m pip install pillow
+  tools/venv/bin/python tools/texpack/upscale.py ../textures_all2 run/textures/load
+  ```
+  업스케일 프로그램(realesrgan-ncnn-vulkan, Apple Silicon 지원)은 처음 실행 때 자동으로 받습니다. 앱으로 실행한다면
+  마지막 경로를 `~/Library/Application\ Support/MHXXRecomp/textures/load`로 바꾸세요.
+- 음성 채팅을 처음 켜면 macOS가 마이크 접근을 물어봅니다. 거절했다면 시스템 설정 > 개인정보 보호 및 보안 > 마이크에서
+  MHXX Recomp(터미널에서 실행했다면 터미널)를 켜세요. 로컬 네트워크 접근도 같은 곳에서 켤 수 있습니다.

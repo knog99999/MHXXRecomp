@@ -59,6 +59,7 @@ LICENSED = {
     "Vulkan-Loader": "libvulkan",
     "shaderc": "libshaderc_shared, with glslang and SPIRV-Tools (and SPIRV-Headers' headers)",
     "MoltenVK": "libMoltenVK",
+    "Opus": "libopus, linked into the runtime (voice chat)",
     "MHXXRecomp": "MHXX Recomp itself (MIT), and the code it builds on and bundles (THIRD_PARTY_NOTICES)",
 }
 
@@ -329,6 +330,9 @@ def main():
         # (Local Play finds other players' hunts by broadcasting on the local network: runtime/net/ldn.c)
         "NSLocalNetworkUsageDescription": "MHXX Recomp finds and joins other players' hunts on your local network "
                                           "(Local Play multiplayer).",
+        # (voice chat opens the microphone in a hunt with it on, runtime/voice.c: without this macOS ends the app there)
+        "NSMicrophoneUsageDescription": "MHXX Recomp sends your voice to the other players in your hunt when voice "
+                                        "chat is on.",
     }
     if os.path.isfile(os.path.join(resources, "AppIcon.icns")):
         plist["CFBundleIconFile"] = "AppIcon"
