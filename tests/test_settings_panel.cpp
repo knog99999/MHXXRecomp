@@ -136,6 +136,106 @@ static void down_to(const char *name) {
 static void tab() { press(ImGuiKey_GamepadR1); }
 static void back() { press(ImGuiKey_GamepadFaceRight); }
 static void confirm() { press(ImGuiKey_GamepadFaceDown); }
+#ifdef MHXX_IPAD
+static void tap(float x, float y) {
+    auto &io = ImGui::GetIO();
+    // A finger lift sends position, down and up together without a hover frame.
+    io.AddMousePosEvent(x, y);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    idle(5);
+}
+static void ipad_panel() {
+    auto &io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(2360, 1640);
+    ImGui::GetStyle().ScaleAllSizes(io.DisplaySize.y / 720.f);
+    ImGui::GetStyle().FontScaleDpi = io.DisplaySize.y / 720.f;
+    g_config = config_editable();
+    g_config.render_w = 1640;
+    g_config.render_h = 1024;
+    idle(6);
+    selected("fps");
+    auto *w = ImGui::FindWindowByName("Settings##main");
+    auto cap = [w](float x) {
+        ImRect row = w->NavRectRel[ImGuiNavLayer_Main];
+        assert(row.GetHeight() >= 87);
+        tap(w->Pos.x + row.Min.x + row.GetWidth() * x, w->Pos.y + row.GetCenter().y);
+    };
+    auto footer = [w](float x) {
+        tap(w->InnerRect.Min.x + x * w->InnerRect.GetWidth(), w->InnerRect.Max.y - 60);
+    };
+    cap(.72f);
+    assert(settings_panel_dirty() && config_live_fps() == 60);
+    footer(.89f);
+    selected("fps");
+    assert(!settings_panel_dirty() && config_live_fps() == 30);
+    cap(.89f);
+    press(ImGuiKey_GamepadFaceUp);
+    assert(config_live_fps() == 60 && !settings_panel_dirty());
+    down();
+    selected("render.auto");
+    ImVec2 label = w->NavRectRel[ImGuiNavLayer_Main].GetCenter();
+    label.x += w->Pos.x - w->Size.x * .25f;
+    label.y += w->Pos.y;
+    tap(label.x, label.y);
+    selected("choice.0");
+    tap(label.x, label.y + 100);  // Dismiss over the FPS counter; do not toggle it.
+    selected("render.auto");
+    assert(!settings_panel_dirty());
+    confirm();
+    selected("choice.0");
+    auto *popup = ImGui::FindWindowByName("Settings##dropdown");
+    auto first = popup->NavRectRel[ImGuiNavLayer_Main];
+    tap(popup->Pos.x + first.GetCenter().x, popup->Pos.y + first.GetCenter().y +
+        first.GetHeight() + ImGui::GetStyle().ItemSpacing.y);
+    selected("render.auto");
+    assert(settings_panel_dirty() && !config_editable().render_w);
+    footer(.89f);
+    Config saved = config_editable();
+    assert(saved.render_w == 1280 && saved.render_h == 800 && config_restart_required(&saved));
+    assert(g_config.render_w == 1640 && g_config.render_h == 1024);
+    confirm();
+    press(ImGuiKey_End);
+    confirm();
+    down();
+    selected("render.width");
+    down_to("reset");
+    confirm();
+    down();
+    confirm();
+    press(ImGuiKey_GamepadFaceUp);
+    saved = config_editable();
+    assert(!saved.render_w && !saved.render_h && !config_restart_required(&saved));
+    assert(saved.width == 1920 && saved.height == 1080 && saved.fps == 60);
+    press(ImGuiKey_Home);
+    down_to("show.battery");
+    press(ImGuiKey_GamepadDpadLeft);
+    footer(.89f);
+    assert(config_show_battery() == BATTERY_ALONE && !config_show_fps());
+    tab();
+    selected("volume");
+    down(2);
+    selected("vsync");
+    press(ImGuiKey_GamepadDpadLeft);
+    footer(.11f);
+    assert(opened && settings_panel_confirming());
+    selected("dialog.cancel");
+    down(2);
+    confirm();
+    assert(!opened && config_editable().vsync);
+    // The current 3D size must stay above the first row even with two lines of tabs.
+    saved = config_editable();
+    saved.menu_scale = 200;
+    config_store_loaded(&saved);
+    opened = true;
+    idle(6);
+    press(ImGuiKey_GamepadL1);
+    selected("fps");
+    assert(w->Scroll.y == 0);
+    footer(.11f);
+    assert(!opened);
+}
+#endif
 int main() {
 #ifdef _WIN32
     _putenv_s("MHGU_CONFIG", "obj/settings-test/panel-settings.ini");
@@ -169,9 +269,19 @@ int main() {
     io.Fonts->AddFontDefault();
     io.Fonts->Build();
     Config baseline = config_defaults();
+#ifdef MHXX_IPAD
+    baseline.width = 1920;
+    baseline.height = 1080;
+#endif
     config_store_loaded(&baseline);
     config_runtime_init(&baseline);
 
+#ifdef MHXX_IPAD
+    ipad_panel();
+    ImGui::DestroyContext();
+    puts("iPad settings panel passed");
+    return 0;
+#endif
     idle();
     selected("display.mode");
     // A click outside the menu unfocuses every window; the menu takes its focus back (it used to assert in SetNavID)

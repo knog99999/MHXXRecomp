@@ -748,11 +748,21 @@ include android/apk.mk
 endif
 
 # Exercise real ImGui navigation without a game dump or graphics device.
+PANEL_TEST_DEPS := $(O)/rt/modorder.o $(O)/rt/arcmerge.o $(O)/rt/config.o $(O)/rt/config_store.o $(O)/rt/log.o $(O)/imgui/imgui/imgui.o $(O)/imgui/imgui/imgui_draw.o $(O)/imgui/imgui/imgui_tables.o $(O)/imgui/imgui/imgui_widgets.o $(LIB_STAMPS)
 .PHONY: test-settings-panel
-test-settings-panel: $(O)/rt/settings_panel.o $(O)/rt/modorder.o $(O)/rt/arcmerge.o $(O)/rt/config.o $(O)/rt/config_store.o $(O)/rt/log.o $(O)/imgui/imgui/imgui.o $(O)/imgui/imgui/imgui_draw.o $(O)/imgui/imgui/imgui_tables.o $(O)/imgui/imgui/imgui_widgets.o $(LIB_STAMPS)
+test-settings-panel: $(O)/rt/settings_panel.o $(PANEL_TEST_DEPS)
 	@mkdir -p $(O)/settings-test
 	$(CXX) $(IMGUIFLAGS) -Iruntime tests/test_settings_panel.cpp $(filter %.o,$^) $(TEST_LDFLAGS) $(SDL_LIBS) -lz -o $(O)/settings-test/test-settings-panel$(if $(filter windows,$(PLATFORM)),.exe)
 	$(O)/settings-test/test-settings-panel$(if $(filter windows,$(PLATFORM)),.exe)
+
+ifeq ($(PLATFORM),darwin)
+# Run the iPad layout and touch input on the host with isolated settings fixtures.
+.PHONY: test-ipad-settings-panel
+test-ipad-settings-panel: $(PANEL_TEST_DEPS)
+	@mkdir -p $(O)/settings-test/ipad
+	$(CXX) $(IMGUIFLAGS) -DMHXX_IPAD -Iruntime tests/test_settings_panel.cpp runtime/settings_panel.cpp $(filter %.o,$^) $(TEST_LDFLAGS) $(SDL_LIBS) -lz -o $(O)/settings-test/ipad/test-panel
+	cd $(O)/settings-test/ipad && ./test-panel
+endif
 
 # Translation coverage for both host-menu languages; no game files required.
 .PHONY: test-settings-locale

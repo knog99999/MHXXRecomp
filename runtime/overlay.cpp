@@ -737,9 +737,10 @@ void overlay_ipad_menu(void) {
         {0, 2, "모드 설정"},
         {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "취소"}
     };
-    char message[192];
-    SDL_snprintf(message, sizeof message, "기기 열 상태  ·  %s\n\n화면 왼쪽 위를 다시 누르면 돌아갑니다.",
-                 ipad_thermal_label());
+    char message[256];
+    SDL_snprintf(message, sizeof message,
+                 "현재 3D  %d×%d   ·   프레임 제한  %.0f fps\n기기 열 상태  ·  %s\n\n왼쪽 위를 다시 누르면 돌아갑니다.",
+                 g_config.render_w, g_config.render_h, config_live_fps(), ipad_thermal_label());
     const SDL_MessageBoxData dialog = {
         SDL_MESSAGEBOX_INFORMATION, ui_window(), "설정", message,
         (int)SDL_arraysize(buttons), buttons, nullptr
@@ -821,7 +822,7 @@ void overlay_frame(void *cpu) {
     bool chat = chat_composing(line, sizeof line);
     ImGuiIO &io = ImGui::GetIO();
     g_wants_text = open && io.WantTextInput;  // (as of the last frame; the window side reads it: runtime/textinput.c)
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__APPLE__)
     bool fps = config_show_fps() || config_show_battery() == BATTERY_ALONE;
 #else
     bool fps = config_show_fps();
