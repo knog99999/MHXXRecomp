@@ -306,6 +306,13 @@ all: $(EXE) $(if $(GEN_SRC),$(GAMELIB)) $(if $(filter windows,$(PLATFORM)),bundl
 endif
 
 ifeq ($(PLATFORM),darwin)
+# Exercise the version frames without opening a LAN socket or contacting the hub.
+.PHONY: test-ldn-compat
+test-ldn-compat:
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -Wl,-dead_strip tests/test_ldn_compat.c -o $(O)/settings-test/test-ldn-compat
+	$(O)/settings-test/test-ldn-compat
+
 # Discard unrelated loader and interpreter code so the test needs no game files.
 .PHONY: test-mod-padding
 test-mod-padding:

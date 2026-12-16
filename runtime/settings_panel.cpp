@@ -1673,6 +1673,9 @@ std::vector<Row> main_rows() {
 #endif
         break;
     case 3:
+#ifdef __APPLE__
+        header(r, "ldn.release", fmt("Multiplayer version   %s", ldn_version()));
+#endif
 #ifdef MHXX_IPAD
         hub_consent_row(r, c);
         hub_check(r);
@@ -1683,6 +1686,9 @@ std::vector<Row> main_rows() {
 #endif
         number(r, "port", "Host port (TCP / UDP)", &c.ldn_port, (int)lo("Port"), (int)hi("Port"), 1, ini("Port"));
         text(r, "hosts", "Search hosts", c.ldn_join, sizeof c.ldn_join, *c.ldn_join ? c.ldn_join : tr("LAN"), ini("Join"));
+#ifdef MHXX_IPAD
+        r.back().help = tr("On the same Wi-Fi, enter the host's local IP address if their hub is missing. Allow Local Network access, save, then search again.");
+#endif
 #ifndef MHXX_IPAD
         hub_consent_row(r, c);
 #endif
