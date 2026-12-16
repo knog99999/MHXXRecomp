@@ -2,6 +2,7 @@
 #import "../runtime/platform/ipad.m"
 #include "config.h"
 #include "nvn/vulkan/index16.h"
+#include "nvn/vulkan/ipad_vertex.h"
 #include "platform/ipad_pacing.h"
 #include <assert.h>
 #include <math.h>
@@ -67,10 +68,30 @@ static void test_index_scan(void) {
     assert(max_index16_scan(s, 32, 50124) == UINT16_MAX);
 }
 
+static void test_vertex_span(void) {
+    const uint64_t pool = 2u << 20;
+    assert(ipad_vertex_span(pool, 0, 4, 28, 16) == 16384);
+    assert(ipad_vertex_span(pool - 560, 8, 4, 28, 16) + 560 == 16384);  // shared tail
+    assert(ipad_vertex_span(pool, 0, 1, 0, 16380) == 32768);
+    assert(ipad_vertex_span(pool, UINT32_MAX, 3, 4, 0) == pool);
+    assert(ipad_vertex_span(pool, 10, 0, 4, 0) == pool);
+    assert(ipad_vertex_span(pool, 0, 100000, 16, 0) == pool);
+    assert(ipad_vertex_span(16384, 0, 4, 16, 0) == 16384);
+    assert(ipad_vertex_span(5u << 20, 0, 4, 16, 0) == (5u << 20));
+    for (uint32_t first = 0; first < 65536; first += 7) {
+        const uint64_t size = pool - 3 * first;
+        const uint64_t end = ((uint64_t)first + 3) * 24 + 48;
+        const uint64_t n = ipad_vertex_span(size, first, 4, 24, 16);
+        assert(n <= size && (n == size || (n >= end && n - end < 16384)));
+        assert((size - n) % 16384 == 0);
+    }
+}
+
 int main(void) {
     @autoreleasepool {
         test_frame_sleep();
         test_index_scan();
+        test_vertex_span();
         assert(!strcmp(heat_label(NSProcessInfoThermalStateNominal), "정상"));
         assert(!strcmp(heat_label(NSProcessInfoThermalStateFair), "약간 높음"));
         assert(!strcmp(heat_label(NSProcessInfoThermalStateSerious), "높음"));
@@ -88,6 +109,6 @@ int main(void) {
             plat_sleep_until_ns(until);
             assert(plat_now_ns() >= until);
         }
-        puts("iPad graphics defaults, index scan, thermal levels, frame pacing and timer deadlines: OK");
+        puts("iPad graphics defaults, index scan, vertex copies, thermal levels, frame pacing and timer deadlines: OK");
     }
 }
