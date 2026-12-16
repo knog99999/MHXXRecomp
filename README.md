@@ -1,135 +1,112 @@
-<h1 align="center">MHXX Recomp</h1>
+# MHXX Recomp for Mac and iPad
 
-<p align="center"><b>몬스터헌터 더블크로스 Nintendo Switch Ver.</b>를 에뮬레이터 없이 PC에서 네이티브로 실행하는 포팅</p>
+<strong>몬스터헌터 더블크로스 Nintendo Switch Ver.</strong>를 Apple Silicon Mac과 iPad에서 네이티브로 실행하는 비공식 포크입니다.
+[SDK1175의 MHXX Recomp](https://github.com/SDK1175/MHXXRecomp)에 **솔로 밸런스**와 **iCloud 세이브**를 추가했습니다.
+혼자 사냥할 때는 집회소 난이도를 마을 수준으로 낮출 수 있습니다. Mac에서 퀘스트를 마치고 iPad에서 같은 헌터로 다음 퀘스트를 시작할 수도 있습니다.
 
-<p align="center">
-  <a href="https://github.com/SDK1175/MHXXRecomp/releases/latest"><img src="https://img.shields.io/github/v/release/SDK1175/MHXXRecomp?style=flat-square&label=release&labelColor=1d1e22&color=c58a2e" alt="최신 릴리스"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-c58a2e?style=flat-square&labelColor=1d1e22" alt="Windows | macOS">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c58a2e?style=flat-square&labelColor=1d1e22" alt="MIT"></a>
-  <a href="https://github.com/morerokk/MHGURecomp"><img src="https://img.shields.io/badge/based%20on-MHGU%20Recomp-1d1e22?style=flat-square" alt="MHGU Recomp 기반"></a>
-  <a href="https://mhxx-port-report.duckdns.org"><img src="https://img.shields.io/badge/%EC%A0%9C%EB%B3%B4-%EC%82%AC%EC%9D%B4%ED%8A%B8-c58a2e?style=flat-square&labelColor=1d1e22" alt="제보 사이트"></a>
-</p>
+| 기기 | 시작하기 | 준비물 |
+| --- | --- | --- |
+| Mac | [macOS 실험판 다운로드](https://github.com/knog99999/MHXXRecomp/releases/tag/v0.11.1-macos.1) · [설치 순서](#mac-배포판-처음-실행하기) | Apple Silicon Mac, macOS 13 이상 |
+| iPad | [직접 빌드하고 설치하기](docs/IPAD.md) | Apple Silicon Mac, Xcode, 개인 서명, 게임패드 |
+| Windows | [원본 Windows판 0.11.1](https://github.com/SDK1175/MHXXRecomp/releases/tag/0.11.1) · [런처 사용법](docs/manual.md) | Windows 10 이상 64비트, AVX2, Vulkan 1.2 |
 
-> **게임 파일은 들어 있지 않습니다.** 본인 스위치에서 뽑은 본인 소유의 게임(일본판 + 1.5.1 업데이트)이 필요합니다.
-> 이 프로젝트는 뽑는 방법을 안내하지 않으며, 게임 파일, 키, 그 링크를 제공하지 않습니다. 한글패치는 제작자가 배포하는 곳에서
-> 따로 받아 주세요.
+> **Mac 배포판 `v0.11.1-macos.1`은 솔로 밸런스를 지원합니다.** iCloud 세이브를 쓰려면 Mac과 iPad 모두 [`develop`에서 직접 빌드](#소스에서-빌드하기)하세요. iPad용 IPA는 배포하지 않습니다.
 
-MHXX Recomp는 [MHGU Recomp](https://github.com/morerokk/MHGURecomp)를 포크해, 게임 코드를 PC용으로 다시 컴파일하고
-스위치의 시스템과 그래픽을 PC에서 다시 구현해 **몬스터헌터 더블크로스 Nintendo Switch Ver. (일본판) 1.5.1**을 실행합니다.
-한글패치를 그대로 쓸 수 있습니다.
+본인이 소유한 **일본판 게임에 1.5.1 업데이트를 적용한 파일**이 필요합니다.
+저장소와 Mac 배포판에는 게임 코드와 데이터, 키, 한글 패치, 고해상도 텍스처 팩이 들어 있지 않습니다.
 
-이 포크의 배포 기준은 `main`이며, 개발 중인 변경은 [`develop`](https://github.com/knog99999/MHXXRecomp/tree/develop)에 모입니다. PR을 보낼 때는 [개발과 배포 안내](CONTRIBUTING.md)를 참고하세요.
+## 이 포크에서 달라진 점
 
-## 주요 기능
+원본의 재컴파일 도구로 Switch 게임 코드를 변환한 뒤 Mac과 iPad에서 직접 실행하도록 컴파일합니다.
+그래픽은 MoltenVK를 통해 Metal로 처리합니다. 원본의 모드와 텍스처 교체 기능도 사용할 수 있습니다. 런처는 Windows 전용입니다.
 
-| | |
-|---|---|
-| **런처** | 게임 파일 설치, 시작 전 설정(해상도, 창 모드, 모드), 바탕화면 바로가기, **자동 업데이트**(새 버전이 나오면 패치 노트와 함께 알려 주고 설치), **도구**(세이브 백업·복원, 모드 zip 설치, PC 사양 검사, 캐시 지우기, 문제 보고). 배경과 로고는 본인 게임 파일의 타이틀 화면에서 읽어 옵니다 |
-| **게임 파일 설치** | 게임 원본(NSP / XCI), 1.5.1 업데이트(NSP), 본인 기기의 prod.keys, 한글패치(zip)를 고르면 런처가 복호화하고 업데이트를 합쳐 알아서 설치합니다 |
-| **한글패치** | `MHXX_NX_1.5_kor_v2`를 모드로 그대로 사용. 설정 메뉴도 한국어 |
-| **고해상도 렌더링** | 원하는 해상도와 화면비(울트라와이드 포함), 시야각, AMD FSR 3.1 업스케일, 이방성 필터링 16x |
-| **고프레임** | 최대 240fps. 몬스터 움직임, 점프, 동시 입력 등을 고프레임에 맞게 보정 |
-| **고해상도 텍스처** | 런처가 본인 게임 파일로 본인 PC에서 AI 업스케일(Real-ESRGAN)해 만듭니다. 장비 4배, 몬스터 2배. 그래픽카드 메모리를 재서 알맞은 설정을 추천합니다 |
-| **편의 기능** | 마우스로 시점 조작, 마우스 휠 아이템바, 키보드·컨트롤러 버튼 바꾸기, 로딩 가속, 마을 이벤트 빨리 넘기기, 다른 창을 볼 때 FPS 낮추기, 게임 중 업데이트 알림 |
-| **게임 버튼 아이콘** | 게임 안 버튼 표시(안내 문구, HUD, 아이템 바, 로비)를 Xbox / PlayStation / 키보드로. 버튼·키 설정을 그대로 따라가고, 바꾸면 바로 반영 |
-| **설정 메뉴 (F1)** | 게임 중 언제든 열리는 설정 메뉴. 테마 4종(더블 크로스 포함). 런처로 / 바탕화면으로 나가기 |
-| **모드와 치트** | 모드 폴더(불러오는 순서, 충돌 확인), 치트 파일. **영문판(MHGU) Forge 플러그인**을 고치지 않고 그대로 사용(실험적, [확인 목록](docs/gu-plugins.md)) |
-| **멀티플레이** | 라드민·하마치 같은 가상 LAN 또는 주소로 직접 접속, 버전 확인. **음성 채팅**(누르고 말하기 / 항상 켜기, 잡음 제거, 사람별 음량, 말하는 사람의 헌터 이름 표시) |
+| [iPad 그래픽 프리셋](docs/IPAD.md#그래픽-프리셋) | [솔로 밸런스](docs/manual.md#솔로-밸런스) |
+| --- | --- |
+| ![절전, 균형, 고화질 중 균형을 선택한 iPad 설정 화면](docs/images/ipad-presets.png) | ![솔로 목표 체력 0.95와 경직 및 부위 파괴 보정을 켠 화면](docs/images/ipad-solo.png) |
 
-## 시작하기
+Mac에서 테스트 데이터로 실행한 iPad 설정 화면입니다.
 
-1. [Releases](https://github.com/SDK1175/MHXXRecomp/releases)에서 `Windows-MHXXRecomp.<버전>.zip`을 받아 새 폴더에 풉니다(예: `C:\Games\MHXXRecomp`, `D:\Games\MHXXRecomp`). **`Program Files`, 바탕화면, 문서 폴더는 피해 주세요**: 관리자 권한이나 OneDrive 동기화 때문에 업데이트·모드·캐시 저장이 실패할 수 있습니다.
-2. `mhxx-launcher.exe`를 실행합니다.
-3. **게임 파일 설치** 화면에서 게임 원본, 업데이트, prod.keys, (한글패치)를 고르고 **설치**.
-4. **게임 시작**.
+### iPad에서 터치로 설정 바꾸기
 
-자세한 사용법은 **[플레이 매뉴얼](docs/manual.md)** 을 보세요. 조작, 설정, 고해상도 텍스처, 문제 해결이 정리되어 있습니다.
+화면 **왼쪽 위**를 누르면 게임 설정과 모드 설정을 열 수 있습니다. **오른쪽 위**를 누르면 iCloud 세이브가 열립니다.
+사냥에는 게임패드가 필요합니다. iPad Air 11형 M2에서 타이틀 화면과 설정 메뉴, DualSense 인식을 확인했습니다.
 
-## macOS (Apple Silicon)
+**그래픽 및 오디오**에서 프리셋을 고르세요. 절전은 최대 30 fps, 균형과 고화질은 최대 60 fps로 동작합니다.
+프레임 제한은 저장 즉시 바뀌고, 해상도는 앱을 다시 열면 바뀝니다. [현재 해상도와 기기 열 상태 확인하기](docs/IPAD.md#발열과-화면-품질)
 
-> 이 포크의 **실험적** macOS 빌드는 [Mac용 릴리스](https://github.com/knog99999/MHXXRecomp/releases/tag/v0.11.1-macos.1)에서 받을 수 있습니다.
+### 혼자 사냥할 때 체력과 부위 파괴 조정하기
 
-[MHGU Recomp의 macOS 포트](https://github.com/mhvuze/MHGURecomp/tree/macos)를 옮겨 왔습니다. 게임 코드는 Apple Silicon용으로
-컴파일되고(에뮬레이터·Rosetta 없음), 그래픽은 Vulkan을 MoltenVK로 Metal 위에서 돌립니다. 직접 빌드하려면 아래 명령을 실행하세요.
+퀘스트 출발 전에 **기타 → 솔로 밸런스**를 켜고 저장하세요. Mac에서는 **기타 → 몬스터 체력 배율** 아래에 있습니다.
+솔로 밸런스는 기본으로 꺼져 있습니다. 게임 파일에서 배율을 계산하므로 별도 모드가 필요 없습니다. **1인 배율**은 1.00을 권장합니다.
 
-```bash
-brew install cmake pkgconf vulkan-headers molten-vk
-make macos-deps                      # SDL3, Vulkan 로더, shaderc, FFmpeg (처음 한 번)
-make gen GAME=/path/to/game          # exefs/, romfs/ (1.5.1 업데이트가 합쳐진 것)
-make app GAME=/path/to/game          # app/MHXXRecomp.app
+- **마을**에서는 기본 설정으로 대형 몬스터의 체력을 원래의 95%로 맞춥니다.
+- **1인 집회소**에서는 같은 등급의 마을 퀘스트 중 해당 몬스터 한 마리를 사냥하는 퀘스트를 찾습니다. 기본 목표는 이 퀘스트들의 체력 중앙값의 95%입니다. 비교할 퀘스트가 없으면 배율을 추정합니다. 여러 마리를 사냥할 때는 원래 체력 차이를 유지합니다.
+- **2~4인 집회소**에서는 기존 인원별 설정을 그대로 씁니다.
+
+**경직·부위 파괴치도 배율 적용**을 켜 두면 경직, 부위 파괴, 꼬리 절단에 필요한 수치도 체력과 같은 비율로 줄어듭니다.
+
+### Mac과 iPad에서 이어서 플레이하기
+
+기본값은 기기별 저장입니다. 처음 연결하기 전에 두 기기의 `save/save_0` 폴더를 각각 백업하세요.
+같은 Apple 계정의 iCloud Drive를 사용하고, [연결 안내](docs/IPAD.md#icloud-세이브)에 따라 이어서 플레이할 기록이 있는 기기부터 연결하세요.
+
+- **Mac**에서는 기본 세이브 경로를 사용하고 메뉴 막대의 **Settings → iCloud 세이브**를 엽니다.
+- **iPad**에서는 게임 화면 오른쪽 위를 눌러 **폴더 연결**을 선택합니다. **iCloud Drive → MHXX Saves** 폴더로 이동해 **열기**를 누릅니다.
+
+기기를 바꿀 때는 게임에서 저장하고 **iCloud 저장 완료**를 확인한 다음 게임을 종료하세요. 다른 기기에서 게임을 새로 열면 이어서 플레이할 수 있습니다.
+두 기기에서 같은 세이브로 동시에 플레이하면 기록이 충돌할 수 있습니다.
+
+잘못 저장했다면 최근 세 기록 중 하나를 골라 **이 버전으로 복원**을 누르세요. 다음 실행에 적용됩니다. 모드와 설정은 기기별로 관리합니다.
+
+### Windows, Mac, iPad에서 함께 플레이하기
+
+`develop`의 Mac판과 iPad판은 원본 Windows판 `0.11.1`과 멀티플레이 호환 버전을 맞췄습니다.
+각자 다른 세이브로 게임 안의 **로컬 통신**을 선택하세요. [같은 네트워크와 인터넷에서 방 찾기](docs/IPAD.md#windows-및-mac과-함께-플레이하기)
+
+iPad의 [음성 채팅](docs/IPAD.md#음성-채팅)은 기본으로 꺼져 있습니다. **그래픽 및 오디오 → 음성 채팅**에서 마이크를 테스트하고 **누르고 말하기**를 설정할 수 있습니다.
+
+Mac에서 세 플랫폼의 통신 코드를 두 개씩 짝지어 접속과 합성 음성 전송을 확인했습니다. 실제 기기 간 퀘스트 진행과 마이크 대화는 아직 검증하지 못했습니다.
+
+## Mac 배포판 처음 실행하기
+
+1. [릴리스 페이지](https://github.com/knog99999/MHXXRecomp/releases/tag/v0.11.1-macos.1)에서 `macOS-MHXXRecomp.0.11.1-macos.1.zip`을 받아 압축을 풀고 `MHXXRecomp.app`을 **응용 프로그램**으로 옮깁니다.
+2. Apple 명령어 라인 도구가 없다면 터미널에서 `xcode-select --install`을 실행하고 설치를 마칩니다.
+3. Finder에서 **⇧⌘G**를 누르고 `~/Library/Application Support/`로 이동합니다. 아래처럼 폴더를 만들고 `exefs`와 `romfs`를 통째로 복사합니다.
+
+```text
+~/Library/Application Support/MHXXRecomp/
+└── data/
+    ├── exefs/
+    │   ├── main
+    │   └── sdk
+    └── romfs/
 ```
 
-런처는 Windows 전용이라, 게임 파일은 `exefs`·`romfs` 폴더로 준비해야 합니다. 설정·세이브·모드(한글패치)는
-`~/Library/Application Support/MHXXRecomp/`에 있습니다. 자세한 내용: **[docs/MACOS.md](docs/MACOS.md)**
+앱을 처음 열면 Mac에서 게임 코드를 컴파일합니다. 배포판은 Apple 공증을 받지 않았습니다. 실행이 차단되면 [앱이 열리지 않을 때의 안내](docs/MACOS.md#받은-앱이-열리지-않을-때-gatekeeper)를 확인하세요.
 
-## 필요 사양
+게임 설정은 **F1**로 엽니다. 화면 밝기가 바뀌면 **fn + F1**을 누르세요.
+메뉴 막대의 **Settings**에서 모드와 세이브 폴더, 실행 로그를 열 수 있습니다.
+무기와 방어구 이름이 일본어로 남아 있다면 MHXX와 MHGU 한글 패치를 이용해 [장비 이름을 바꾸는 모드](docs/MACOS.md#선택-사항--게임-안의-무기방어구-이름-한글화)를 만들 수 있습니다.
 
-| | |
-|---|---|
-| OS | Windows 10 / 11 64비트 |
-| CPU | AVX2를 지원하는 CPU (대략 2014년 이후의 Intel Core / AMD Ryzen). 셀러론·펜티엄 실버 같은 저전력 CPU는 대부분 지원하지 않습니다 |
-| 그래픽카드 | Vulkan 1.2 지원, 메모리 1GB 이상. 고해상도 텍스처(장비+몬스터)는 4GB 이상 권장 |
-| 게임 | 몬스터헌터 더블크로스 Nintendo Switch Ver. **일본판 + 1.5.1 업데이트** (타이틀 ID `0100C3800049C000`) |
+## 소스에서 빌드하기
 
-## 업데이트 내역
+Apple Silicon Mac에서 경로에 공백이 없는 폴더를 열고 [`develop`](https://github.com/knog99999/MHXXRecomp/tree/develop)을 받으세요.
 
-| 버전 | 이름 | 내용 |
-|---|---|---|
-| [0.10.13](docs/changelog/0.10.13.md) | | 한글 채팅·이름 입력, IAI SLASH HELM BREAKER(라이즈 태도 기술) 모드 동작, 멀티 R3 동의 안내 개선 |
-| [0.10.12](docs/changelog/0.10.12.md) | | 퀘스트 종료 후 R3로 바로 귀환(멀티는 전원 동의), 집회소에서 마을 퀘스트(인원별 체력), 고프레임 몬스터 수정 2개 |
-| [0.10.11](docs/changelog/0.10.11.md) | | 타이틀 화면 B 종료, F1 메뉴가 패드 배치를 따름, 긴급 퀘스트 클리어 공유, Faster Field Hunter 모두 채집 동작 |
-| [0.10.10](docs/changelog/0.10.10.md) | | Key Quest Markers·World(like) Sharpness Gauge 플러그인 동작, 플러그인 메모리 겹침으로 튕길 수 있던 문제 수정 |
-| [0.10.9](docs/changelog/0.10.9.md) | | MHGU Skill Simulator(덥크용 수정판) 동작, 플러그인 메모리 46MB, 플러그인 마우스·키 입력과 한글 |
-| [0.10.8](docs/changelog/0.10.8.md) | | MHGU Utility 플러그인 동작(한글판 별도), 영문판 텍스처 모드를 덥크에 옮겨 넣기, 플러그인 창 마우스·키보드 입력 |
-| [0.10.7](docs/changelog/0.10.7.md) | | 한글 패치 글꼴을 페이퍼로지로 선명하게, 와이드 HUD 실험적 표시, 허브 서버 개인정보 안내 |
-| [0.10.6](docs/changelog/0.10.6.md) | | 0.10.5 배포 파일 재빌드 (기본 허브 서버, 기타 탭 정리가 빠졌던 것) |
-| [0.10.5](docs/changelog/0.10.5.md) | | 라드민 없이 인터넷 멀티(프로젝트 허브 서버), 기타 탭 정리, 자이로 센서 전달(모드용), 플러그인 호환 목록 갱신 |
-| [0.10.4](docs/changelog/0.10.4.md) | | 게임이 튕기면 런처가 문제 보고를 권함, 런처 창 크기, 영문판 플러그인 호환 목록 갱신 |
-| [0.10.3](docs/changelog/0.10.3.md) | | DL(이벤트) 퀘스트 한글로 표시, 3DS / 스위치 세이브 가져오기, 깃허브 이슈 한국어 양식 |
-| [0.10.2](docs/changelog/0.10.2.md) | | HUD 옆 1픽셀 선 수정, 넓은 화면에서 동반자 창이 움직이던 것 수정, 고해상도 텍스처 생성 중 드라이버 재시작 대비, 문제 보고에 이전 런처 기록 포함, 설명서 0.10 정리 |
-| [0.10.1](docs/changelog/0.10.1.md) | | 다른 창을 볼 때 30fps로 낮추기(백그라운드 FPS), 게임 중 업데이트 알림 |
-| [0.10.0](docs/changelog/0.10.0.md) | | 음성 채팅(잡음 제거, 헌터 이름 표시), 게임 버튼 아이콘(Xbox / PlayStation / 키보드), 영문판 Forge 플러그인 지원(실험적), 로딩 대기 단축, 21:9 컷신 검은 띠 수정, 그리기 속도 개선, 원본 포팅의 수정 사항(진동, 고해상도 컷신, 고프레임 동시 입력 등) |
-| [0.9](docs/changelog/0.9.md) | | 고프레임 보정, 로딩 시간 단축(41초 → 10초), 21:9 화면 수정, 멀티 버전 확인·가상 LAN 방 찾기, 런처·게임이 꺼지지 않던 문제 수정, 7z·폴더 모드 설치 |
-| [0.8.2](docs/changelog/0.8.2.md) | | 고해상도 텍스처를 처음 만들 때 런처가 꺼지던 문제 수정 |
-| [0.8.1](docs/changelog/0.8.1.md) | | 고해상도 텍스처 설정이 저장되지 않던 문제 수정 |
-| [0.8](docs/changelog/0.8.md) | | 런처 자동 업데이트, 도구(세이브 백업·복원, 모드 zip 설치, PC 사양 검사, 캐시 지우기, 문제 보고), 실행 파일 이름 `MHXX Recomp.exe` |
-| [0.7](docs/changelog/0.7.md) | 하이레조 헌팅 | 런처에서 고해상도 텍스처 만들기, 그래픽카드에 맞춘 텍스처 설정, 이전 팩 가져오기 |
-| [0.6](docs/changelog/0.6.md) | | 런처의 게임 파일 설치 (NSP / XCI + 키 + 한글패치) |
-| [0.5](docs/changelog/0.5.md) | | 런처, 나가기 선택, 더블 크로스 테마, 시작 시 흰 창 수정 |
-| [0.4](docs/changelog/0.4.md) | | 이방성 필터링, 텍스처 덤프와 교체 |
-| [0.3](docs/changelog/0.3.md) | | 해상도, 화면비, 시야각, FSR, 고프레임 보정 |
-| [0.1](docs/changelog/0.1.md) · [0.2](docs/changelog/0.2.md) | | 첫 실행, 로딩 가속, 마우스 시점, 휠 아이템바, 컨트롤러 버튼, 한국어 메뉴 |
+```sh
+git clone --branch develop https://github.com/knog99999/MHXXRecomp.git
+cd MHXXRecomp
+```
 
-## 문제가 생기면
+- [Mac 빌드 안내](docs/MACOS.md)에 따라 라이브러리와 앱을 빌드합니다.
+- [iPad 빌드 안내](docs/IPAD.md)에 따라 Xcode에서 개인 팀으로 서명합니다. iPad 앱에는 본인의 게임에서 생성한 코드가 들어가므로 빌드한 앱은 공유하지 마세요. [개인 서명 갱신 방법](docs/IPAD.md#개인-서명-갱신)도 확인하세요.
 
-- **[제보 사이트](https://mhxx-port-report.duckdns.org)**: 버그, 기능 요청, 플러그인 문제. 회원가입·GitHub 계정 없이 쓸 수 있고,
-  스크린샷은 본문에 붙여 넣고 로그·zip은 첨부합니다. 포팅용 모드(대장간 모드, 스킬 시뮬레이터, Utility 한국어판)도 받습니다.
-  IP 주소는 저장하지 않습니다([개인정보 안내](https://mhxx-port-report.duckdns.org/privacy)).
-  지금 허브 서버에 열린 집회소와 접속 중인 헌터 수는 [허브 현황](https://mhxx-port-report.duckdns.org/hub)에서 볼 수 있습니다.
-- GitHub 계정이 있다면 이 저장소의 [Issues](https://github.com/SDK1175/MHXXRecomp/issues)에 런처 **도구 → 문제 보고**로
-  만든 zip(로그와 PC 사양이 들어 있음)을 첨부해 올려 주세요.
-- [구글 폼](https://docs.google.com/forms/d/e/1FAIpQLScC3lvrLqtWjTighlP7S_UbcYKcbeIt0gnN29hMizKGI6MA5Q/viewform)도 그대로 받습니다 (기능 추천, 불편했던 점).
+## 기여와 출처
 
-**원본 MHGU Recomp 저장소에는 MHXX 문제를 올리지 말아 주세요.**
+기능 추가와 오류 수정은 `develop`으로 PR을 보내세요. `main`은 배포용입니다. [개발과 배포 절차](CONTRIBUTING.md) · [Windows 빌드 안내](docs/BUILD.md)
 
-## 크레딧
+SDK1175의 MHXX Recomp는 Rokk와 기여자들의 [MHGU Recomp](https://github.com/morerokk/MHGURecomp)를 기반으로 합니다.
+Mac판은 [mhvuze의 macOS 포트](https://github.com/mhvuze/MHGURecomp/tree/macos)를 옮겼고, iPad판은 [cerroverb의 iOS 포트](https://github.com/cerroverb/MHGURecomp-iOS/tree/5e3bc1d)를 참고했습니다.
+한글 패치 제작자와 [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) 개발자에게도 감사드립니다.
 
-- **[MHGU Recomp](https://github.com/morerokk/MHGURecomp)** — Rokk(morerokk)와 기여자들. 이 프로젝트의 거의 모든 기반입니다.
-  원본 README는 [docs/README.MHGU.md](docs/README.MHGU.md)에 그대로 남겨 두었습니다.
-- **LAS Recomp**, Forge, Dear ImGui / cimgui, AMD FidelityFX FSR 3.1, FSR-Vulkan, VulkanMemoryAllocator, FFmpeg, SDL —
-  [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)
-- **한글패치** — 패치 제작자분들. 이 프로젝트에는 포함되지 않습니다.
-- **Real-ESRGAN** (xinntao) — 고해상도 텍스처를 만들 때 런처가 내려받아 사용합니다.
-
-## 라이선스와 법적 안내
-
-이 저장소의 코드는 원본과 같은 [MIT 라이선스](LICENSE)입니다. 이 라이선스는 게임이나 게임 코드에는 적용되지 않으며, 빌드가
-만드는 재컴파일된 게임 코드(`mhgugame.dll`)도 마찬가지입니다.
-
-이 프로젝트는 캡콤, 닌텐도와 관련이 없고 승인받지 않았습니다. 몬스터헌터는 캡콤의 상표입니다. 저장소에는 게임 코드, 데이터,
-키가 없으며, 프로그램은 사용자가 제공한 사본에서 그것들을 읽습니다. 고해상도 텍스처도 배포하지 않습니다. 게임을 구매해
-개발사를 지원해 주세요.
-
----
-
-<sub>개발자용: 소스에서 빌드하는 방법은 [docs/BUILD.md](docs/BUILD.md), 개발 기록은 [docs/devlog.md](docs/devlog.md).</sub>
+프로젝트 코드에는 [MIT 라이선스](LICENSE)가 적용됩니다. 외부 구성 요소의 저작권과 라이선스는 [제3자 고지](THIRD_PARTY_NOTICES)에 정리했습니다.
+게임 데이터와 재컴파일한 게임 코드에는 이 라이선스가 적용되지 않습니다. 몬스터헌터는 캡콤의 상표이며, 캡콤과 닌텐도는 이 프로젝트에 참여하거나 이를 승인하지 않았습니다.
