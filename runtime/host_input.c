@@ -32,10 +32,12 @@
 #include "forge.h"
 #include "hle/chat.h"
 #include "hle/input.h"
+#include "hle/hunt_controls.h"
 #include "hle/itembar.h"
 #include "hle/mousecam.h"
 #include "keymap.h"
 #include "overlay.h"
+#include "pause.h"
 #include "rt.h"
 #include "textinput.h"
 
@@ -74,6 +76,7 @@ static bool bind_held(int bind, bool wheel) {
 }
 // The wheel turned n notches (> 0 up): the item bar's keybinds turn it a notch each, others are pressed briefly
 static void wheel_turn(int n) {
+    if (pause_wanted()) return;
     int code = n > 0 ? KEY_WHEEL_UP : KEY_WHEEL_DOWN;
     for (int i = 0; i < BINDS; i++)
         for (int k = 0; k < BIND_KEYS; k++) {
@@ -655,6 +658,13 @@ void host_input_event(const SDL_Event *e) {
                 keys[e->key.scancode] = false;  // (Alt+Enter: windowed <-> full screen, not a button press)
                 keys[SDL_SCANCODE_LALT] = keys[SDL_SCANCODE_RALT] = false;
                 ui_toggle_fullscreen();
+            } else if (e->key.scancode == SDL_SCANCODE_PAUSE || e->key.scancode == SDL_SCANCODE_F6) {
+                keys[e->key.scancode] = false;
+                pause_toggle();
+            } else if (pause_wanted() && (e->key.scancode == SDL_SCANCODE_ESCAPE ||
+                       e->key.scancode == SDL_SCANCODE_RETURN || e->key.scancode == SDL_SCANCODE_KP_ENTER)) {
+                keys[e->key.scancode] = false;
+                pause_resume();
             } else if ((int)e->key.scancode == config_live_chat_key() && config_live_chat_key()) {
                 keys[e->key.scancode] = false;
                 chat_open();  // (a line to type, sent as chat: runtime/hle/chat.c)
@@ -764,6 +774,10 @@ static void mouse_update(int *rx, int *ry) {
     last = now;
     if (dt > 0.1f) dt = 0.1f;
     if (now < test_until) mouse_dx += test_vx * dt, mouse_dy += test_vy * dt;
+    if (pause_wanted()) {
+        mouse_dx = mouse_dy = vx = vy = 0;
+        return;
+    }
     if (mousecam_active()) {  // (the hunt camera turns by the counts themselves)
         if (mouse_dx != 0 || mouse_dy != 0) mousecam_add(mouse_dx, mouse_dy);
         mouse_dx = mouse_dy = vx = vy = 0;
@@ -797,7 +811,7 @@ static void rumble_update(void) {
     static uint64_t sent_ns, on_ns;
     static SDL_Gamepad *sent_pad;
     static bool wireless;
-    uint32_t v = input_rumble();
+    uint32_t v = pause_held() ? 0 : input_rumble();
     uint64_t now = plat_now_ns();
     if (v && !on_ns) on_ns = now, peak = 0, sends = 0;  // (the log: each rumble's length, strongest motor values, reports)
     if (v) peak = ((v >> 16) > (peak >> 16) ? v & 0xFFFF0000u : peak & 0xFFFF0000u) | ((v & 0xFFFF) > (peak & 0xFFFF) ? v & 0xFFFF : peak & 0xFFFF);
@@ -928,7 +942,7 @@ void host_input_update(void) {
     static bool item_held[2];  // ItemLeft / ItemRight's keys and buttons: a press turns the item bar once
     for (int i = 0; i < 2; i++) {  // (their wheel notches turn it in wheel_turn)
         bool held = bind_held(BIND_ITEM_LEFT + i, false);
-        if (held && !item_held[i]) itembar_scroll(i ? 1 : -1);
+        if (held && !item_held[i] && !pause_wanted()) itembar_scroll(i ? 1 : -1);
         item_held[i] = held;
     }
     int kx = bind_held(BIND_MOVE_RIGHT, true) - bind_held(BIND_MOVE_LEFT, true);
@@ -983,11 +997,11 @@ void host_input_update(void) {
         overlay_face_positions(menu_positions);
         if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000) b |= B(BTN_ZL);
         if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) b |= B(BTN_ZR);
-        // sticks: SDL's y is down; a small dead zone against drift
+        // SDL y points down. Adjust only the controller, before combining input devices.
         int ax[4] = {SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX), -SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY),
                      SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX), -SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY)};
-        for (int i = 0; i < 4; i++)
-            if (ax[i] > -3000 && ax[i] < 3000) ax[i] = 0;
+        hunt_deadzone(&ax[0], &ax[1], config_live_left_deadzone());
+        hunt_deadzone(&ax[2], &ax[3], config_live_right_deadzone());
         lx += ax[0], ly += ax[1], rx += ax[2], ry += ax[3];
         static const char *dbg;  // (MHGU_PAD_DEBUG=1) every raw SDL controller change: finds a button that presses itself
         if (!dbg) dbg = getenv("MHGU_PAD_DEBUG") ? "1" : "";
@@ -1088,5 +1102,7 @@ void host_input_update(void) {
         else if (down & B(BTN_B)) textinput_key(TI_CANCEL);
         b &= ~(B(BTN_PLUS) | B(BTN_B));
     }
+    b = hunt_controls_pad(b, keys[SDL_SCANCODE_F5], menu || typing || pause_wanted() || input_captured());
+    if (pause_wanted()) b = 0, lx = ly = rx = ry = 0;
     input_set(b, clamp_axis(lx), clamp_axis(ly), clamp_axis(rx), clamp_axis(ry));
 }

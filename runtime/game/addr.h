@@ -63,8 +63,38 @@
 #define A_DUMMY_FN_EN_SPEED                  0x0u  // GU 1.4.0: 0x2b0870  (enemy, speed s0): its motion's speed
 #define DUMMY_PORTED (A_DUMMY_FN_COLLISION && A_DUMMY_FN_EN_DAMAGE && A_DUMMY_FN_EN_SPEED && A_G_GAMECONTROL && A_G_SENEMY && A_G_SPLAYER)
 
+// ---- runtime/hle/shellstep.c
+#define A_SHELLSTEP_FN_W04_UPDATE            0x667714u  // GU 1.4.0: 0x66c880
+#define A_SHELLSTEP_FN_W10_UPDATE            0x674410u  // GU 1.4.0: 0x67957c
+#define SHELLSTEP_PORTED (A_SHELLSTEP_FN_W04_UPDATE && A_SHELLSTEP_FN_W10_UPDATE)
+
+// ---- runtime/hle/hunt_controls.c (1.5.1 sPlayer update calls input just before the mapper at +0x22c)
+#define A_HUNT_INPUT             0x479c6cu   // GU 0x47ca28
+#define A_HUNT_INPUT_LR          0x4a4d50u   // local/remote player update after input
+#define A_HUNT_CLEAR             0x482ea0u   // GU 0x485ec4
+#define A_HUNT_WIPE_LR           0x47bdb4u   // from the disabled-input path
+#define A_HUNT_QUEST_STATE       0x5a2780u   // GU 0x5a5ed0
+#define A_HUNT_ACTION            0x4a85d0u   // GU 0x4ab670
+#define A_HUNT_PROWLER_MAPPER    0x13d8aa4u  // GU 0x13e426c
+#define A_HUNT_OPTIONS           0x1ab9218u  // also used by combowin.c
+#define HUNT_PORTED (A_HUNT_INPUT && A_HUNT_INPUT_LR && A_HUNT_CLEAR && A_HUNT_WIPE_LR && A_HUNT_QUEST_STATE && \
+                     A_HUNT_ACTION && A_HUNT_PROWLER_MAPPER && A_HUNT_OPTIONS && A_G_GAMECONTROL && A_G_SQUEST)
+
 // ---- runtime/hle/emjump.c
-#define EMJUMP_PORTED (A_G_SYSTEM)  // (and its tools/gen.py MHXX_PATCHES)
+#define A_EMJUMP_FN_GROUND                   0x2bde30u  // GU 1.4.0: 0x2bf0f4
+#define A_EMJUMP_LR_HOP_MOVE                 0xf5e7e0u  // GU 1.4.0: 0xf69f78
+#define A_EMJUMP_FN_MOVE                     0x27c644u  // GU 1.4.0: 0x27d718
+#define A_EMJUMP_LR_LIFT_MOVE                0x118d4acu  // GU 1.4.0: 0x1198c44
+#define EMJUMP_PORTED (A_EMJUMP_FN_GROUND && A_EMJUMP_LR_HOP_MOVE && A_EMJUMP_FN_MOVE && A_EMJUMP_LR_LIFT_MOVE && A_G_SYSTEM)
+
+// ---- runtime/hle/pushstep.c
+#define A_PUSHSTEP_FN_PUSH_PASS              0x379b10u  // GU 1.4.0: 0x37c518
+#define A_PUSHSTEP_FN_PUSH_CLEAR             0x379b38u  // GU 1.4.0: 0x37c540
+#define PUSHSTEP_PORTED (A_PUSHSTEP_FN_PUSH_PASS && A_PUSHSTEP_FN_PUSH_CLEAR && A_G_SYSTEM)
+
+// ---- runtime/hle/walkcycle.c
+#define A_WALKCYCLE_FN_LMT_LOAD              0xd3e890u  // GU 1.4.0: 0xd49e78
+#define WALKCYCLE_PORTED (A_WALKCYCLE_FN_LMT_LOAD)
 
 // ---- runtime/hle/emtrace.c
 #define A_EMTRACE_FN_FRAME                   0x0u  // GU 1.4.0: 0xda5824  engine frame start: sleeps to the target, sets the step (+0x68)
@@ -124,7 +154,8 @@
 
 // ---- runtime/hle/mousecam.c
 #define A_MOUSECAM_FN_CAMERA_STICK           0x224d7cu  // GU 1.4.0: 0x2255cc  uQuestCamera's right stick handler: r0 = the camera, r1 = the invert bits
-#define MOUSECAM_PORTED (A_MOUSECAM_FN_CAMERA_STICK)
+#define A_MOUSECAM_FN_AIM_CAMERA            0x226634u  // GU 0x226e84, aiming camera
+#define MOUSECAM_PORTED (A_MOUSECAM_FN_CAMERA_STICK && A_MOUSECAM_FN_AIM_CAMERA)
 
 // ---- runtime/hle/movelog.c
 #define A_MOVELOG_FN_SET_CMDTBL              0x0u  // GU 1.4.0: 0x4e9b7c  (player, id, start frame)

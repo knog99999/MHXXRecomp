@@ -307,6 +307,14 @@ endif
 
 ifeq ($(PLATFORM),darwin)
 # Synthetic guest RAM and local files only. No device, game installation or iCloud access.
+GAMEPLAY_TEST_SRC := $(addprefix runtime/hle/,$(addsuffix .c,atkstep shellstep pushstep emjump emturn plcarry ballista \
+                     hunt_controls input mousecam walkcycle))
+.PHONY: test-gameplay
+test-gameplay: tests/test_gameplay.c runtime/pause.c $(GAMEPLAY_TEST_SRC)
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -include tests/gameplay_ram.h -Wl,-dead_strip $^ -o $(O)/settings-test/test-gameplay
+	$(O)/settings-test/test-gameplay
+
 .PHONY: test-runtime-stability
 test-runtime-stability: $(O)/rt/nvn/vulkan/textures.o $(O)/rt/platform/darwin.o
 	@mkdir -p $(O)/settings-test
