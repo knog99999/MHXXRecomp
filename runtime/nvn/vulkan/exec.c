@@ -33,6 +33,9 @@
 #include "../../kernel.h"
 #include "fsr.h"
 #include "index16.h"
+#ifdef MHXX_IPAD
+#include "ipad_vertex.h"
+#endif
 #include "shaders.h"
 #include "vk.h"
 
@@ -4479,7 +4482,18 @@ static void draw(CmdRec *r, bool indexed) {
             else if (v.size && guest_range_ok(v.addr, v.size) && vcache(v.addr, v.size, &cached)) {
                 sp = (VkSpan){cached, 0, NULL};
                 vtail_put(v.addr, v.size, sp);
-            } else sp = guest_copy_vertex(v.addr, need ? need : 16);
+            } else {
+#ifdef MHXX_IPAD
+                if (!use_index && !k.divisor[s] && need == v.size && need >= (256u << 10)) {
+                    uint32_t off = 0;
+                    for (uint32_t i = 0; i < 32; ++i)
+                        if ((k.attr_mask & (1u << i)) && k.attr_bind[i] == (uint32_t)s && k.attr_off[i] > off)
+                            off = k.attr_off[i];
+                    need = ipad_vertex_span(need, first, count, k.stride[s], off);
+                }
+#endif
+                sp = guest_copy_vertex(v.addr, need ? need : 16);
+            }
         }
         VkDeviceSize off = sp.off;
         if ((ss.vb_known >> s & 1) && ss.vb[s] == sp.buf && ss.vo[s] == off) continue;
