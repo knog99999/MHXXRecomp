@@ -1,0 +1,29 @@
+name: Git Flow
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+# This check uses only the branch names supplied by GitHub.
+permissions: {}
+
+jobs:
+  target:
+    name: Check PR target
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the destination branch
+        shell: bash
+        run: |
+          if [[ "$GITHUB_BASE_REF" == main ]]; then
+            case "$GITHUB_HEAD_REF" in
+              release/?*|hotfix/?*) ;;
+              *)
+                echo "::error::일반 변경은 develop으로 보내세요. main에는 release/* 또는 hotfix/* PR을 사용합니다."
+                exit 1
+                ;;
+            esac
+          fi
+          printf 'PR 대상 확인 완료 — %s → %s\n' "$GITHUB_HEAD_REF" "$GITHUB_BASE_REF"
