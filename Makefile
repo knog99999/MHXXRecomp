@@ -306,6 +306,15 @@ all: $(EXE) $(if $(GEN_SRC),$(GAMELIB)) $(if $(filter windows,$(PLATFORM)),bundl
 endif
 
 ifeq ($(PLATFORM),darwin)
+# Synthetic guest RAM and local files only. No device, game installation or iCloud access.
+.PHONY: test-runtime-stability
+test-runtime-stability: $(O)/rt/nvn/vulkan/textures.o $(O)/rt/platform/darwin.o
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -Wl,-dead_strip tests/test_runtime_stability.c $^ $(TEST_LDFLAGS) $(AV_LIBS) -o $(O)/settings-test/test-runtime-stability
+	$(O)/settings-test/test-runtime-stability
+	$(CC) $(RTFLAGS) -Wl,-dead_strip tests/test_save_guard.c -o $(O)/settings-test/test-save-guard
+	$(O)/settings-test/test-save-guard
+
 # Exercise the version frames without opening a LAN socket or contacting the hub.
 .PHONY: test-ldn-compat
 test-ldn-compat:
