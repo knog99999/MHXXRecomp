@@ -341,7 +341,42 @@ static void create_image(NvnTexture *t, TexBackend *b) {
 static uint32_t level_w(const TexBackend *b, uint32_t lv) { uint32_t v = b->width >> lv; return v ? v : 1; }
 static uint32_t level_h(const TexBackend *b, uint32_t lv) { uint32_t v = b->height >> lv; return v ? v : 1; }
 
+#ifdef MHXX_IPAD
+#include "ipad_rows.h"
+
+// The game's CPU-written RGBA32F tables rotate between images. Keep a
+// bounded copy of what each GPU image received. A miss uploads every row.
+enum { TABLE_PITCH = 1024 * 16, TABLE_ROWS = 64, TABLE_SLOTS = 4 };
+static struct {
+    VkImage image;
+    uint8_t bytes[TABLE_PITCH * TABLE_ROWS];
+} ipad_tables[TABLE_SLOTS];
+
+static void ipad_upload_table(TexBackend *b, const uint8_t *mem) {
+    static unsigned next;
+    unsigned slot = 0;
+    while (slot < TABLE_SLOTS && ipad_tables[slot].image != b->image) slot++;
+    IpadRows rows = {0, TABLE_ROWS};
+    if (slot == TABLE_SLOTS) slot = next++ % TABLE_SLOTS;
+    else if (b->uploaded) rows = ipad_changed_rows(ipad_tables[slot].bytes, mem, TABLE_PITCH, TABLE_ROWS);
+    if (!rows.count) return;
+
+    uint32_t start = rows.first * TABLE_PITCH, size = rows.count * TABLE_PITCH;
+    VkSpan s = vk_transient_copy(mem + start, size, 16);
+    VkBufferImageCopy region = {.bufferOffset = s.off, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                .imageOffset = {0, (int32_t)rows.first, 0}, .imageExtent = {b->width, rows.count, 1}};
+    vkCmdCopyBufferToImage(vk_upload_cmd(), s.buf, b->image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+    memcpy(ipad_tables[slot].bytes + start, s.ptr, size);
+    ipad_tables[slot].image = b->image;
+    b->uploaded = true;
+}
+#endif
+
 static void destroy_image(TexBackend *b) {
+#ifdef MHXX_IPAD
+    for (unsigned i = 0; i < TABLE_SLOTS; i++)
+        if (ipad_tables[i].image == b->image) ipad_tables[i].image = VK_NULL_HANDLE;
+#endif
     if (b->ms) { destroy_image(b->ms); free(b->ms); b->ms = NULL; }
     b->ms_valid = b->ms_dirty = false;
     views_forget(b);
@@ -525,6 +560,16 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
     if (t->flags & 0x10) b->dynamic = true;
     if (full_hash_budget_frame != frame + 1) { full_hash_budget_frame = frame + 1; full_hash_budget = 4 << 20; }
     const uint8_t *mem = (const uint8_t *)G2H((uint32_t)t->addr);
+#ifdef MHXX_IPAD
+    if ((t->flags & 0x10) && t->format == 0x2E && t->target == 1 && t->stride == TABLE_PITCH &&
+        b->format == VK_FORMAT_R32G32B32A32_SFLOAT && b->width == 1024 && b->height == TABLE_ROWS &&
+        b->levels == 1 && b->layers == 1 && b->depth == 1 && b->samples == 1 && !b->replaced &&
+        t->layout.width == b->width && t->layout.height == b->height && t->layout.levels == 1 &&
+        fi->bpb == 16 && fi->bw == 1 && fi->bh == 1 && total == TABLE_PITCH * TABLE_ROWS) {
+        ipad_upload_table(b, mem);
+        return;
+    }
+#endif
     bool full = b->dynamic || !b->uploaded;
     bool periodic = frame - b->full_frame >= 120 && full_hash_budget >= total;  // (safety net: a full hash now and then)
     if (!full && periodic) { full = true; full_hash_budget -= total; }

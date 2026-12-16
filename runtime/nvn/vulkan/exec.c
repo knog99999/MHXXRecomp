@@ -34,6 +34,7 @@
 #include "fsr.h"
 #include "index16.h"
 #ifdef MHXX_IPAD
+#include "ipad_fxaa.h"
 #include "ipad_vertex.h"
 #endif
 #include "shaders.h"
@@ -286,7 +287,7 @@ void renderer_wait_seq(uint64_t seq) {
     vk_wait_seq(seq > s ? s : seq);  // not submitted yet (other thread): everything submitted so far
 }
 
-VkDescriptorSet vk_alloc_set(VkDescriptorSetLayout layout) {
+static void alloc_sets(uint32_t count, const VkDescriptorSetLayout *layouts, VkDescriptorSet *sets) {
     Sub *s = sub();
     for (;;) {
         if (s->cur_pool == s->npools) {
@@ -300,11 +301,16 @@ VkDescriptorSet vk_alloc_set(VkDescriptorSetLayout layout) {
             VK_CHECK(vkCreateDescriptorPool(g_vk.dev, &ci, NULL, &s->pools[s->npools++]));
         }
         VkDescriptorSetAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                          .descriptorPool = s->pools[s->cur_pool], .descriptorSetCount = 1, .pSetLayouts = &layout};
-        VkDescriptorSet set;
-        if (vkAllocateDescriptorSets(g_vk.dev, &ai, &set) == VK_SUCCESS) return set;
+                                          .descriptorPool = s->pools[s->cur_pool], .descriptorSetCount = count, .pSetLayouts = layouts};
+        if (vkAllocateDescriptorSets(g_vk.dev, &ai, sets) == VK_SUCCESS) return;
         s->cur_pool++;
     }
+}
+
+VkDescriptorSet vk_alloc_set(VkDescriptorSetLayout layout) {
+    VkDescriptorSet set;
+    alloc_sets(1, &layout, &set);
+    return set;
 }
 
 // ================================================================== transient memory ring
@@ -2347,6 +2353,17 @@ static void save_glsl(const char *src, uint64_t addr, const char *suffix) {
 #define FXAA_FS_HASH 0x8530ded68f4407dfull  // the game's FXAA fragment shader
 static uint64_t prog_fs_hash(Prog *p);
 
+static bool game_fxaa(Prog *p) {
+    uint64_t fs = prog_fs_hash(p);
+    if (fs == FXAA_FS_HASH) return true;
+#ifdef MHXX_IPAD
+    return ipad_fxaa_pair(p->chash[0], fs, p->fi->ntex, p->fkey.vs_out_mask) &&
+           !p->fkey.alpha_func && !p->fkey.alpha_coverage && !p->fkey.rt_kind[0];
+#else
+    return false;
+#endif
+}
+
 static void compile_program(void *arg) {
     Prog *p = arg;
     uint64_t t0 = plat_now_ns();
@@ -2355,7 +2372,7 @@ static void compile_program(void *arg) {
     const char *fsrc = p->fi->msl;
     // The game's FXAA: hand-written, as the translation is slow (shaders.c "fxaa.frag.game"). Here and not at the
     // translation, so that it also reaches the sources kept in programs.src by earlier versions.
-    if (prog_fs_hash(p) == FXAA_FS_HASH && !p->fkey.alpha_func && !p->fkey.alpha_coverage && !p->fkey.rt_kind[0] &&
+    if (game_fxaa(p) && !p->fkey.alpha_func && !p->fkey.alpha_coverage && !p->fkey.rt_kind[0] &&
         (p->fkey.vs_out_mask & 2))
         fsrc = vk_builtin_source("fxaa.frag.game");
     char *over = NULL;
@@ -3869,14 +3886,18 @@ static void texture_info(int stage, ShaderInfo *si, int i, VkDescriptorImageInfo
     *out = (VkDescriptorImageInfo){smp, view, VK_IMAGE_LAYOUT_GENERAL};
 }
 
-// Writes the descriptor set of one stage. gx..gz: compute group counts (driver constants).
-static VkDescriptorSet stage_set(int nbinds, const VkBindingInfo *binds, VkDescriptorSetLayout layout, uint32_t set, int stage,
-                                 ShaderInfo *si, uint32_t gx, uint32_t gy, uint32_t gz) {
-    VkDescriptorSet ds = vk_alloc_set(layout);
+// Keep the backing arrays alive until vkUpdateDescriptorSets has consumed all writes.
+typedef struct {
     VkWriteDescriptorSet w[MAX_BIND];
     VkDescriptorBufferInfo bi[MAX_BIND];
     VkDescriptorImageInfo ii[MAX_BIND];
-    int n = 0;
+} StageWrites;
+
+static int stage_writes(StageWrites *batch, int n, VkDescriptorSet ds, int nbinds, const VkBindingInfo *binds,
+                        uint32_t set, int stage, ShaderInfo *si, uint32_t gx, uint32_t gy, uint32_t gz) {
+    VkWriteDescriptorSet *w = batch->w;
+    VkDescriptorBufferInfo *bi = batch->bi;
+    VkDescriptorImageInfo *ii = batch->ii;
     for (int i = 0; i < nbinds; i++) {
         const VkBindingInfo *b = &binds[i];
         if (b->set != set) continue;
@@ -3918,9 +3939,29 @@ static VkDescriptorSet stage_set(int nbinds, const VkBindingInfo *binds, VkDescr
         }
         n++;
     }
-    if (n) vkUpdateDescriptorSets(g_vk.dev, (uint32_t)n, w, 0, NULL);
+    return n;
+}
+
+static VkDescriptorSet stage_set(int nbinds, const VkBindingInfo *binds, VkDescriptorSetLayout layout, uint32_t set, int stage,
+                                 ShaderInfo *si, uint32_t gx, uint32_t gy, uint32_t gz) {
+    VkDescriptorSet ds = vk_alloc_set(layout);
+    StageWrites batch;
+    int n = stage_writes(&batch, 0, ds, nbinds, binds, set, stage, si, gx, gy, gz);
+    if (n) vkUpdateDescriptorSets(g_vk.dev, (uint32_t)n, batch.w, 0, NULL);
     return ds;
 }
+
+#ifdef MHXX_IPAD
+static void graphics_sets(Prog *p, VkDescriptorSet sets[2]) {
+    // Both stages share one reflected list of at most MAX_BIND bindings.
+    // Preserve vertex-before-fragment processing and allocate fresh sets per draw.
+    alloc_sets(2, p->set_layout, sets);
+    StageWrites batch;
+    int n = stage_writes(&batch, 0, sets[0], p->nbinds, p->binds, 0, 0, p->vi, 0, 0, 0);
+    n = stage_writes(&batch, n, sets[1], p->nbinds, p->binds, 1, 1, p->fi, 0, 0, 0);
+    if (n) vkUpdateDescriptorSets(g_vk.dev, (uint32_t)n, batch.w, 0, NULL);
+}
+#endif
 
 // ================================================================== compute
 typedef struct { Prog p; ShaderInfo *si; VkPipeline pipe; uint32_t local[3]; } CsProg;
@@ -4129,12 +4170,13 @@ static bool fxaa_311(NvnTexture *src) {
 // FXAA 3.11 there (fxaa_311).
 static void copy_texture(const TexRef *src, const TexRef *dst, uint64_t flags);
 static bool fxaa_skipped(Prog *pr) {
-    if (prog_fs_hash(pr) == FXAA_FS_HASH) {
+    const bool game_pass = game_fxaa(pr);
+    if (game_pass) {
         aa_pass_frame = g_present_count;  // (menus: full_picture)
         gp_next_note = " (FXAA)";
     }
     bool fxaa_311_on = config_live_fxaa() && config_live_fxaa_mode() == FXAA_311;
-    if ((config_live_fxaa() && !fxaa_311_on) || prog_fs_hash(pr) != FXAA_FS_HASH || pr->fi->ntex != 1 || !st.rt.ncolor ||
+    if ((config_live_fxaa() && !fxaa_311_on) || !game_pass || pr->fi->ntex != 1 || !st.rt.ncolor ||
         !st.rt.color[0])
         return false;
     NvnTexture *src = shader_texture_object(1, &pr->fi->tex[0]);
@@ -4402,8 +4444,13 @@ static void draw(CmdRec *r, bool indexed) {
     apply_scissor(cb);
 
     // ---- descriptor sets
+#ifdef MHXX_IPAD
+    VkDescriptorSet sets[2];
+    graphics_sets(pr, sets);
+#else
     VkDescriptorSet sets[2] = {stage_set(pr->nbinds, pr->binds, pr->set_layout[0], 0, 0, pr->vi, 0, 0, 0),
                                stage_set(pr->nbinds, pr->binds, pr->set_layout[1], 1, 1, pr->fi, 0, 0, 0)};
+#endif
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pr->layout, 0, 2, sets, 0, NULL);
     if (ui_relax_scissor || ui_scissor_v >= 0) {  // (set while the constants above were built: for this draw only; the
         apply_scissor(cb);                         // next draw and any clear before it get the game's scissor again)
@@ -4484,12 +4531,19 @@ static void draw(CmdRec *r, bool indexed) {
                 vtail_put(v.addr, v.size, sp);
             } else {
 #ifdef MHXX_IPAD
-                if (!use_index && !k.divisor[s] && need == v.size && need >= (256u << 10)) {
+                // Small indexed strips can also bind an entire pool. Use the
+                // uploaded indices, as the GPU will see them, and only accept
+                // the native 16-bit restart token with no base adjustment.
+                const bool small_strip = indexed && native && r->x[1] == 1 && k.prim_restart &&
+                    (uint16_t)st.restart_index == UINT16_MAX && !base_vertex && count && count <= 1024 &&
+                    max_index <= 256;
+                if ((!use_index || small_strip) && !k.divisor[s] && need == v.size && need >= (256u << 10)) {
                     uint32_t off = 0;
                     for (uint32_t i = 0; i < 32; ++i)
                         if ((k.attr_mask & (1u << i)) && k.attr_bind[i] == (uint32_t)s && k.attr_off[i] > off)
                             off = k.attr_off[i];
-                    need = ipad_vertex_span(need, first, count, k.stride[s], off);
+                    uint32_t vertices = small_strip ? max_index16(ib.ptr, count, UINT16_MAX) + 1 : count;
+                    need = ipad_vertex_span(need, first, vertices, k.stride[s], off);
                 }
 #endif
                 sp = guest_copy_vertex(v.addr, need ? need : 16);
@@ -4581,6 +4635,13 @@ static void draw(CmdRec *r, bool indexed) {
     if (!use_index) vkCmdDraw(cb, count, inst, first, base_inst);
     else vkCmdDrawIndexed(cb, icount, inst, 0, base_vertex, base_inst);
     stat_draws++;
+#ifdef MHXX_IPAD
+    static bool noted_fxaa;
+    if (!noted_fxaa && game_fxaa(pr) && config_live_fxaa() && config_live_fxaa_mode() == FXAA_ORIGINAL) {
+        LOG("[iPad] original FXAA drawn with built-in shader at %ux%u\n", pass_w, pass_h);
+        noted_fxaa = true;
+    }
+#endif
     if (g_fsr_objvel && pr->fsrcap && (k.depth_write || (k.depth_test && pr->vi->cbuf_dynamic)) && inst == 1 && pass_samples == 1) {
         // FSR object motion: the same draw again through the capture variant of its vertex shader (rasterizer
         // discard), which stores each vertex's clip position for the velocity pass (fsr.c)
