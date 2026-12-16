@@ -359,6 +359,12 @@ test-ipad-power:
 	$(CC) -O2 -Wall -Wextra $(OSFLAGS) -Wl,-dead_strip -fobjc-arc -DMHXX_IPAD -framework Foundation -Iruntime tests/test_ipad_power.m runtime/nvn/nvn_args.c runtime/config.c runtime/platform/darwin.c -o $(O)/settings-test/test-ipad-power
 	$(O)/settings-test/test-ipad-power
 
+.PHONY: test-ipad-pause
+test-ipad-pause:
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -DMHXX_IPAD tests/test_ipad_pause.c runtime/pause.c -o $(O)/settings-test/test-ipad-pause
+	$(O)/settings-test/test-ipad-pause
+
 .PHONY: test-ipad-touch
 test-ipad-touch:
 	@mkdir -p $(O)/settings-test

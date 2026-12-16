@@ -16,6 +16,11 @@
 extern "C" {
 #endif
 
+#ifdef MHXX_IPAD
+// UIKit event watch. Entering the foreground releases only the background clock hold.
+void pause_ipad_background(bool background);
+#endif
+
 // Window thread: the pause key. Pauses (or says why it can't, as a notice), or resumes.
 void pause_toggle(void);
 // Window thread: Esc / Enter. True: the game was paused and resumes (the key is taken).

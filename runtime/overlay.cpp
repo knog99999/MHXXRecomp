@@ -828,6 +828,15 @@ static void draw_paused() {
     float sh = std::max(size * .05f, 1.f);
     dl->AddText(font, size, ImVec2(at.x + sh, at.y + sh), IM_COL32(0, 0, 0, 200), text);
     dl->AddText(font, size, at, IM_COL32(255, 255, 255, 255), text);
+#ifdef MHXX_IPAD
+    if (!overlay_menu_open()) {
+        const char *hint = settings_text(config_language(), "Tap to resume");
+        float small = size * .48f;
+        ImVec2 hs = font->CalcTextSizeA(small, FLT_MAX, 0, hint);
+        ImVec2 pos(p0.x + (vp->Size.x - hs.x) * .5f, at.y + ts.y + small * .55f);
+        dl->AddText(font, small, pos, IM_COL32(255, 255, 255, 235), hint);
+    }
+#endif
 }
 
 void overlay_frame(void *cpu) {
