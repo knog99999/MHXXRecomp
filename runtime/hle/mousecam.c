@@ -48,9 +48,29 @@ void mousecam_add(float dx, float dy) {
 
 static int clamp_pitch(int p) { return p < -PITCH_MAX ? -PITCH_MAX : p > PITCH_MAX ? PITCH_MAX : p; }
 
+// Apply only the turn caused by the stick. Keep L recentering and the aiming camera's own easing.
+static uint32_t g_stick_runs, g_aimcam_cam, g_aimcam_runs;
+static void aim_camera(Cpu *c) {
+    uint32_t cam = c->r[0];
+    fnhook_call_next(c, A_MOUSECAM_FN_AIM_CAMERA);
+    g_aimcam_cam = cam, g_aimcam_runs = g_stick_runs;
+}
+
+static void stick_unsmoothed(uint32_t cam, uint32_t yaw_to0, uint32_t pitch_to0) {
+    int dy = (int16_t)(uint16_t)(LD32(cam + QC_YAW_TO) - yaw_to0);
+    int dp = (int16_t)LD32(cam + QC_PITCH_TO) - (int16_t)pitch_to0;
+    if (dy) ST32(cam + QC_YAW_NOW, (LD32(cam + QC_YAW_NOW) + (uint32_t)dy) & 0xffffu);
+    if (dp) ST32(cam + QC_PITCH_NOW, (uint32_t)clamp_pitch((int16_t)LD32(cam + QC_PITCH_NOW) + dp) & 0xffffu);
+}
+
 static void camera_stick(Cpu *c) {
     uint32_t cam = c->r[0], invert = c->r[1];
-    fnhook_call_original(c, FN_CAMERA_STICK);
+    bool aim_cam = cam == g_aimcam_cam && g_aimcam_runs == g_stick_runs;  // (the aim camera ran since the last time)
+    bool unsmoothed = !aim_cam && sane(cam) && !config_live_stick_smoothing();  // (aiming: the aim camera's angles)
+    uint32_t yaw_to0 = unsmoothed ? LD32(cam + QC_YAW_TO) : 0, pitch_to0 = unsmoothed ? LD32(cam + QC_PITCH_TO) : 0;
+    fnhook_call_next(c, FN_CAMERA_STICK);
+    if (unsmoothed) stick_unsmoothed(cam, yaw_to0, pitch_to0);
+    g_stick_runs++;
     uint64_t now = plat_now_ns(), seen = g_seen_ns;
     g_seen_ns = now;
     pthread_mutex_lock(&g_lock);
@@ -82,5 +102,6 @@ static void camera_stick(Cpu *c) {
 
 void mousecam_init(void) {
     PORT_OFF(MOUSECAM, "mouse camera");
-    fnhook_set(FN_CAMERA_STICK, hle_register("mousecam:camera_stick", camera_stick));
+    fnhook_set_outer(A_MOUSECAM_FN_AIM_CAMERA, aim_camera);
+    fnhook_set_outer(FN_CAMERA_STICK, camera_stick);
 }

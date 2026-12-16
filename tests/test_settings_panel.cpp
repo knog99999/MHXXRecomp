@@ -38,6 +38,9 @@ extern "C" int ui_take_picked_folder(char *out, size_t size) {
 extern "C" int ldn_hub_status(const char *, const char *, bool, int *, int *) { return 0; }
 extern "C" void ldn_hub_check(const char *, const char *, bool) {}
 // No connected controller, other players or audio devices in the panel test.
+static bool test_paused;
+extern "C" bool pause_wanted(void) { return test_paused; }
+extern "C" void pause_toggle(void) { test_paused = !test_paused; }
 extern "C" int host_pad_layout(void) { return -1; }
 extern "C" int ldn_players(uint32_t *, char (*)[33], int) { return 0; }
 static bool testing_mic;
@@ -179,6 +182,12 @@ static void ipad_panel() {
     cap(.89f);
     press(ImGuiKey_GamepadFaceUp);
     assert(config_live_fps() == 60 && !settings_panel_dirty());
+    down();
+    selected("pause");
+    cap(.5f);
+    assert(test_paused && !settings_panel_dirty());
+    cap(.5f);
+    assert(!test_paused);
     down();
     selected("render.auto");
     ImVec2 label = w->NavRectRel[ImGuiNavLayer_Main].GetCenter();
@@ -327,6 +336,24 @@ static void ipad_panel() {
     confirm();
     selected("pad.0");
     back();
+    down_to("hunt.sprint");
+    confirm();
+    down_to("hunt.rxa");
+    confirm();
+    down();
+    confirm();
+    down_to("stick.left");
+    press(ImGuiKey_GamepadDpadLeft);
+    down_to("stick.right");
+    press(ImGuiKey_GamepadDpadRight);
+    down_to("stick.smoothing");
+    confirm();
+    down_to("rumble.stop");
+    down_to("walk.fix");
+    press(ImGuiKey_GamepadFaceUp);
+    assert(config_live_sprint_sheathe() && config_live_chord_rxa() == 1);
+    assert(config_live_left_deadzone() == 38 && config_live_right_deadzone() == 40);
+    assert(!config_live_stick_smoothing() && config_live_fix_walk_cycle() && config_live_stop_stale_rumble());
     down_to("ipad.keyboard");
     confirm();
     down();

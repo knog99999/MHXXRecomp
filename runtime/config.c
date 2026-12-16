@@ -68,6 +68,13 @@
     .face_buttons = FACE_POSITION,                                                                  \
     .menu_confirm = MENU_CONFIRM_ORIGINAL,                                                          \
     .background_input = 1,                                                                          \
+    .left_deadzone = 39,                                                                            \
+    .right_deadzone = 39,                                                                           \
+    .stick_smoothing = 1,                                                                           \
+    .stop_stale_rumble = 1,                                                                         \
+    .sprint_sheathe = 0,                                                                            \
+    .chord_rxa = 0,                                                                                 \
+    .fix_walk_cycle = 1,                                                                            \
     .combo_window = COMBO_LENIENT,                                                                  \
     .chat_key = "/",                                                                                \
     .menu_chord = 1,                                                                                \
@@ -314,6 +321,16 @@ static const char DEFAULT_INI[] =
     "; Controller input is also registered if the window is out of focus\n"
     "; Default: On\n"
     "BackgroundInput = On\n"
+    "\n"
+    "; Stick dead zones in percent (0-90). 39 keeps the original response.\n"
+    "LeftStickDeadzone = 39\n"
+    "RightStickDeadzone = 39\n"
+    "StickCameraSmoothing = On\n"
+    "StopStaleRumble = On\n"
+    "; Optional hunt inputs. SprintSheathes uses L3 for a dedicated dash. ChordRXA replaces R3 in a hunt, or uses F5.\n"
+    "SprintSheathes = Off\n"
+    "ChordRXA = Off\n"
+    "FixWalkCycle = On\n"
     "\n"
     "; How long the game waits for a second button after the first, for inputs like X+A. Lenient: as long as at 30 fps\n"
     "; (on the Switch) at any frame rate. Strict: a fixed number of frames, so the higher the frame rate, the closer\n"
@@ -767,6 +784,13 @@ const ConfigSetting g_settings[] = {
      NULL, false, ERR_MISC},
     {"Controls", "MenuConfirm", SET_CHOICE, F(menu_confirm), 0, 0, 0, "Original,South,East", NULL, false, ERR_CONFIRM},
     ON_OFF("Controls", "BackgroundInput", background_input, false),
+    {"Controls", "LeftStickDeadzone", SET_INT, F(left_deadzone), 0, 0, 90, NULL, NULL, false, ERR_MISC},
+    {"Controls", "RightStickDeadzone", SET_INT, F(right_deadzone), 0, 0, 90, NULL, NULL, false, ERR_MISC},
+    ON_OFF("Controls", "StickCameraSmoothing", stick_smoothing, false),
+    ON_OFF("Controls", "StopStaleRumble", stop_stale_rumble, false),
+    ON_OFF("Controls", "SprintSheathes", sprint_sheathe, false),
+    {"Controls", "ChordRXA", SET_CHOICE, F(chord_rxa), 0, 0, 0, "Off,R3,F5", NULL, false, ERR_MISC},
+    ON_OFF("Controls", "FixWalkCycle", fix_walk_cycle, false),
     ON_OFF("Controls", "MenuChord", menu_chord, false),
     ON_OFF("Controls", "Gyro", gyro, false),
     {"Controls", "ComboInputWindow", SET_CHOICE, F(combo_window), 0, 0, 0, "Lenient,Strict", NULL, false, ERR_MISC},

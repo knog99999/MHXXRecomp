@@ -27,6 +27,7 @@
 #include "../settings_locale.h"
 #include "../net/net.h"
 #include "input.h"
+#include "hunt_controls.h"
 
 #define FN_END_A     0x896140u  // the quest's end, one of its two kinds (r0 = the sequence object)
 #define FN_END_B     0x896304u  // the other kind
@@ -98,6 +99,7 @@ static void quest_end(Cpu *c, uint32_t fn) {
     static int shown = -1;
     uint64_t now = plat_now_ns();
     if (valid) {
+        hunt_controls_ending();  // R3 belongs to QuestClearSkip during the countdown
         uint8_t step = LD8(seq + SEQ_STEP);
         if (step == 0) {  // (a new end: nothing pressed yet)
             LOG("[questskip] quest end, kind %u (%#x), wait %d\n", LD32(seq + SEQ_KIND), fn, (int32_t)LD32(seq + SEQ_WAIT));

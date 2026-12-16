@@ -113,6 +113,13 @@ typedef struct {
     int mic_volume;           // [Voice] MicVolume: the microphone, 0..100 % (config_mic_gain)
     int noise_suppression;    // [Voice] NoiseSuppression: the microphone through RNNoise (config_noise_suppression)
     int voice_volume;         // [Voice] VoiceVolume: the other players' voices, 0..100 % (config_voice_gain)
+    int left_deadzone;
+    int right_deadzone;
+    int stick_smoothing;
+    int stop_stale_rumble;
+    int sprint_sheathe;
+    int chord_rxa;
+    int fix_walk_cycle;
     int combo_window;         // [Controls] ComboInputWindow: COMBO_*, how long a press waits for a second button
     char ldn_server[256];     // [Multiplayer] Server: hub server for internet hubs (host[:port]); "" the default, "Off" none
     int hub_consent;          // [Multiplayer] HubConsent: the player agreed to what the hub server keeps (net/ldn.c: none
@@ -227,6 +234,13 @@ int config_live_vsync(void);
 int config_live_face_buttons(void);
 int config_live_menu_confirm(void);
 int config_live_background_input(void);
+int config_live_left_deadzone(void);
+int config_live_right_deadzone(void);
+int config_live_stick_smoothing(void);
+int config_live_stop_stale_rumble(void);
+int config_live_sprint_sheathe(void);
+int config_live_chord_rxa(void);
+int config_live_fix_walk_cycle(void);
 int config_live_combo_window(void);
 int config_live_chat_key(void);  // [Controls] ChatKey as an SDL scancode (0: none)
 int config_live_bind(int bind, int slot);  // [Keybinds]: one of BIND_*'s keys (Config.binds)

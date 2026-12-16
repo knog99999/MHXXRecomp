@@ -46,6 +46,7 @@ static inline const char *ldn_version(void) {
     return g_port_version;
 #endif
 }
+bool ldn_offline(void);  // offline long enough to exclude a gap between Hunter Search scans
 bool ldn_net_up(void);           // a network exists (hosting with it created, or joined)
 bool ldn_hosting(void);          // we host it
 // The hub's players and their maximum, and an id for it (a hash of its session id: the same in every player's

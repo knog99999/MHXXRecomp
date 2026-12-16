@@ -40,6 +40,13 @@ static SDL_AtomicInt live_vsync = {1};
 static SDL_AtomicInt live_face;
 static SDL_AtomicInt live_menu_confirm;
 static SDL_AtomicInt live_background = {1};
+static SDL_AtomicInt live_left_deadzone;
+static SDL_AtomicInt live_right_deadzone;
+static SDL_AtomicInt live_stick_smoothing;
+static SDL_AtomicInt live_stop_stale_rumble;
+static SDL_AtomicInt live_sprint_sheathe;
+static SDL_AtomicInt live_chord_rxa;
+static SDL_AtomicInt live_fix_walk_cycle;
 static SDL_AtomicInt live_combo;
 static SDL_AtomicInt live_chat_key;
 static SDL_AtomicInt menu_chord = {1};
@@ -99,6 +106,13 @@ static void publish_live(const Config *c, bool all) {
     if (all || c->face_buttons != saved.face_buttons) SDL_SetAtomicInt(&live_face, c->face_buttons);
     if (all || c->menu_confirm != saved.menu_confirm) SDL_SetAtomicInt(&live_menu_confirm, c->menu_confirm);
     if (all || c->background_input != saved.background_input) SDL_SetAtomicInt(&live_background, c->background_input);
+    if (all || c->left_deadzone != saved.left_deadzone) SDL_SetAtomicInt(&live_left_deadzone, c->left_deadzone);
+    if (all || c->right_deadzone != saved.right_deadzone) SDL_SetAtomicInt(&live_right_deadzone, c->right_deadzone);
+    if (all || c->stick_smoothing != saved.stick_smoothing) SDL_SetAtomicInt(&live_stick_smoothing, c->stick_smoothing);
+    if (all || c->stop_stale_rumble != saved.stop_stale_rumble) SDL_SetAtomicInt(&live_stop_stale_rumble, c->stop_stale_rumble);
+    if (all || c->sprint_sheathe != saved.sprint_sheathe) SDL_SetAtomicInt(&live_sprint_sheathe, c->sprint_sheathe);
+    if (all || c->chord_rxa != saved.chord_rxa) SDL_SetAtomicInt(&live_chord_rxa, c->chord_rxa);
+    if (all || c->fix_walk_cycle != saved.fix_walk_cycle) SDL_SetAtomicInt(&live_fix_walk_cycle, c->fix_walk_cycle);
     if (all || c->combo_window != saved.combo_window) SDL_SetAtomicInt(&live_combo, c->combo_window);
     if (all || strcmp(c->chat_key, saved.chat_key))
         SDL_SetAtomicInt(&live_chat_key, *c->chat_key ? (int)SDL_GetScancodeFromName(c->chat_key) : 0);
@@ -178,6 +192,13 @@ int config_live_menu_confirm(void) { return SDL_GetAtomicInt(&live_menu_confirm)
 int config_live_pad_bind(int pad) { return pad >= 0 && pad < PAD_BINDS ? SDL_GetAtomicInt(&live_pad[pad]) : 0; }
 int config_live_face_buttons(void) { return SDL_GetAtomicInt(&live_face); }
 int config_live_background_input(void) { return SDL_GetAtomicInt(&live_background); }
+int config_live_left_deadzone(void) { return SDL_GetAtomicInt(&live_left_deadzone); }
+int config_live_right_deadzone(void) { return SDL_GetAtomicInt(&live_right_deadzone); }
+int config_live_stick_smoothing(void) { return SDL_GetAtomicInt(&live_stick_smoothing); }
+int config_live_stop_stale_rumble(void) { return SDL_GetAtomicInt(&live_stop_stale_rumble); }
+int config_live_sprint_sheathe(void) { return SDL_GetAtomicInt(&live_sprint_sheathe); }
+int config_live_chord_rxa(void) { return SDL_GetAtomicInt(&live_chord_rxa); }
+int config_live_fix_walk_cycle(void) { return SDL_GetAtomicInt(&live_fix_walk_cycle); }
 int config_live_combo_window(void) { return SDL_GetAtomicInt(&live_combo); }
 int config_live_chat_key(void) { return SDL_GetAtomicInt(&live_chat_key); }
 int config_live_fxaa_mode(void) { return SDL_GetAtomicInt(&live_fxaa_mode); }

@@ -44,6 +44,8 @@ int main(int argc, char **argv) {
     assert(g_config.width == 900 && fabsf(g_config.fov - 1.6f) < 0.001f);
     assert(c.hp.quests == 2 && c.language == 2 && c.button_icons == 0);
     assert(!c.hp.solo && c.hp.solo_village == .95f);
+    assert(c.left_deadzone == 39 && c.right_deadzone == 39 && c.stick_smoothing);
+    assert(!c.sprint_sheathe && !c.chord_rxa && c.stop_stale_rumble && c.fix_walk_cycle);
     assert(!strcmp(settings_text(c.language, "Language"), "언어"));
     assert(!config_restart_required(&c)); // Raw Auto/Desktop survives environment resolution.
     assert(fabsf(config_live_fov()-1.6f)<0.001f && fabsf(config_live_fps()-144.5f)<0.001f);
@@ -53,6 +55,8 @@ int main(int argc, char **argv) {
     assert(fabsf(config_live_fov()-1.6f)<0.001f && fabsf(config_live_fps()-144.5f)<0.001f);
     float camera_before=camera_fovy(0.5f,g_render_aspect);
     c.menu_confirm = MENU_CONFIRM_SOUTH; c.menu_scale = 170; c.fps = 120; c.fov = 1.2f; c.volume = 25; c.confirm_exit = 0; c.language = 1; c.button_icons = 2;
+    c.left_deadzone = 0; c.right_deadzone = 90; c.stick_smoothing = 0;
+    c.sprint_sheathe = 1; c.chord_rxa = 2; c.stop_stale_rumble = 0; c.fix_walk_cycle = 0;
     c.fxaa=0; c.msaa=4; c.vsync=0; c.face_buttons=FACE_LABEL; c.background_input=0; c.mouse_sensitivity=2.5f;
     assert(config_save(&c,error,sizeof error) && !config_restart_required(&c));
     assert(config_live_fps()==120 && fabsf(config_live_fov()-1.2f)<0.001f);
@@ -110,6 +114,9 @@ int main(int argc, char **argv) {
     assert(strstr(text, "Language = Spanish") && strstr(text, "ButtonIcons = PlayStation"));
     // Invalid edits must leave both the file and the live audio setting intact.
     Config bad=c;bad.menu_confirm=3;assert(!config_save(&bad,error,sizeof error));
+    bad = c; bad.right_deadzone = 91; assert(!config_save(&bad, error, sizeof error));
+    bad = c; bad.left_deadzone = -1; assert(!config_save(&bad, error, sizeof error));
+    bad = c; bad.chord_rxa = 3; assert(!config_save(&bad, error, sizeof error));
     bad=c;bad.menu_scale=49;assert(!config_save(&bad,error,sizeof error));
     bad.menu_scale=201;assert(!config_save(&bad,error,sizeof error));
     bad = c; bad.button_icons = 3;
@@ -139,6 +146,9 @@ int main(int argc, char **argv) {
     assert(loaded.menu_scale == 170 && loaded.menu_confirm == MENU_CONFIRM_SOUTH);
     assert(config_live_menu_confirm() == MENU_CONFIRM_SOUTH);
     assert(loaded.fps == 120 && loaded.volume == 25 && loaded.hp.quests == 1);
+    assert(config_live_left_deadzone() == 0 && config_live_right_deadzone() == 90 && !config_live_stick_smoothing());
+    assert(config_live_sprint_sheathe() && config_live_chord_rxa() == 2);
+    assert(!config_live_stop_stale_rumble() && !config_live_fix_walk_cycle());
     assert(loaded.hp.solo && loaded.hp.solo_village == .85f);
     assert(loaded.hp.quest[0].quest == 102 && loaded.hp.quest[0].scale[3] == 4);
     assert(loaded.width == 0 && loaded.render_w == 0);

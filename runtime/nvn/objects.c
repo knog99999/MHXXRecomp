@@ -6,6 +6,7 @@
 
 #include "../kernel.h"
 #include "nvn.h"
+#include "../pause.h"
 
 static uint64_t next_debug_id = 1;
 
@@ -673,10 +674,14 @@ NVN(nvnQueueAcquireTexture) {
     w->next = (w->next + 1) % (w->active ? w->active : 1);
     RET(0);
 }
+static void present_again(void *t) { backend_present(t); }
 NVN(nvnQueuePresentTexture) {
     NvnWindow *w = HOST(NvnWindow, A(1));
     int i = (int)A(2);
-    if (i >= 0 && i < w->num) backend_present(HOST(NvnTexture, w->textures[i]));
+    if (i < 0 || i >= w->num) return;
+    NvnTexture *t = HOST(NvnTexture, w->textures[i]);
+    backend_present(t);
+    pause_frame(c, present_again, t);
 }
 
 // ================================================================== small state objects
