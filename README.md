@@ -6,11 +6,11 @@
 
 | 기기 | 시작하기 | 준비물 |
 | --- | --- | --- |
-| Mac | [macOS 실험판 다운로드](https://github.com/knog99999/MHXXRecomp/releases/tag/v0.11.1-macos.2) · [설치 순서](#mac-배포판-처음-실행하기) | Apple Silicon Mac, macOS 13 이상 |
+| Mac | [macOS 실험판 다운로드](https://github.com/knog99999/MHXXRecomp/releases/tag/v0.11.1-macos.3) · [설치 순서](#mac-배포판-처음-실행하기) | Apple Silicon Mac, macOS 13 이상 |
 | iPad | [직접 빌드하고 설치하기](docs/IPAD.md) | Apple Silicon Mac, Xcode, 개인 서명, 게임패드 |
 | Windows | [원본 Windows판 0.11.1](https://github.com/SDK1175/MHXXRecomp/releases/tag/0.11.1) · [런처 사용법](docs/manual.md) | Windows 10 이상 64비트, AVX2, Vulkan 1.2 |
 
-> Mac 배포판 `v0.11.1-macos.2`에서 [iCloud 세이브와 최근 세 기록 복원](#mac과-ipad에서-이어서-플레이하기)을 사용할 수 있습니다. iPad판은 실험 단계이며 본인 게임 파일로 [직접 빌드하고 서명](docs/IPAD.md)해야 합니다.
+> Mac 배포판 `v0.11.1-macos.3`에서 [iCloud 세이브와 최근 세 기록 복원](#mac과-ipad에서-이어서-플레이하기)을 사용할 수 있습니다. iPad판은 실험 단계이며 본인 게임 파일로 [직접 빌드하고 서명](docs/IPAD.md)해야 합니다.
 
 본인이 소유한 **일본판 게임에 1.5.1 업데이트를 적용한 파일**이 필요합니다.
 저장소와 Mac 배포판에는 게임 코드와 데이터, 키, 한글 패치, 고해상도 텍스처 팩이 들어 있지 않습니다.
@@ -36,10 +36,11 @@ Mac에서 테스트 데이터로 실행한 iPad 설정 화면입니다.
 
 ### 60 fps로 사냥하고 잠시 쉬기
 
-최신 소스 빌드는 60 fps에서도 관통 공격의 타격 간격, 근접 공격 판정과 몬스터에게 밀리는 거리를 30 fps 원작에 맞춰 보정합니다.
+60 fps에서도 관통 공격의 타격 간격, 근접 공격 판정과 몬스터에게 밀리는 거리를 30 fps 원작에 맞춰 보정합니다.
 이 보정은 자동으로 적용되며 솔로 밸런스 설정과 독립적으로 동작합니다.
 
 오프라인에서 **화면 → 게임 일시 정지**를 선택하세요. Mac에서는 **F6** 또는 **fn + F6**로 멈추고 다시 시작할 수 있습니다.
+iPad에서는 다른 앱으로 전환하면 오프라인 게임이 자동으로 멈춥니다. 돌아와서 [화면 가운데를 탭하면 이어서 플레이](docs/IPAD.md#다른-앱을-보고-돌아오기)할 수 있습니다.
 사냥 중 L3로 납도하거나 R3로 세 버튼을 동시에 입력하려면 [조작 설정](docs/manual.md#사냥-조작과-일시-정지)을 확인하세요.
 
 ### 혼자 사냥할 때 체력과 부위 파괴 조정하기
@@ -68,7 +69,7 @@ Mac에서 테스트 데이터로 실행한 iPad 설정 화면입니다.
 
 ### Windows, Mac, iPad에서 함께 플레이하기
 
-Mac 배포판 `v0.11.1-macos.2`와 같은 태그의 iPad판은 원본 Windows판 `0.11.1`과 멀티플레이 호환 버전을 맞췄습니다.
+Mac 배포판 `v0.11.1-macos.3`와 같은 태그의 iPad판은 원본 Windows판 `0.11.1`과 멀티플레이 호환 버전을 맞췄습니다.
 각자 다른 세이브로 게임 안의 **로컬 통신**을 선택하세요. [같은 네트워크와 인터넷에서 방 찾기](docs/IPAD.md#windows-및-mac과-함께-플레이하기)
 
 iPad의 [음성 채팅](docs/IPAD.md#음성-채팅)은 기본으로 꺼져 있습니다. **그래픽 및 오디오 → 음성 채팅**에서 마이크를 테스트하고 **누르고 말하기**를 설정할 수 있습니다.
@@ -78,11 +79,11 @@ Mac에서 세 플랫폼의 통신 코드를 두 개씩 짝지어 접속과 합�
 ## Mac 배포판 업데이트하기
 
 게임을 종료하고 `~/Library/Application Support/MHXXRecomp/save/`를 백업한 뒤 응용 프로그램 폴더의 앱만 교체하세요.
-게임 파일과 설정은 기존 위치에 그대로 두세요. `v0.11.1-macos.1`에서 업데이트하면 첫 실행 때 게임 코드를 한 번 다시 컴파일합니다.
+게임 파일, 설정과 모드는 기존 위치에 그대로 두세요. `v0.11.1-macos.1` 또는 `v0.11.1-macos.2`에서 업데이트하면 첫 실행 때 게임 코드를 한 번 다시 컴파일합니다.
 
 ## Mac 배포판 처음 실행하기
 
-1. [릴리스 페이지](https://github.com/knog99999/MHXXRecomp/releases/tag/v0.11.1-macos.2)에서 `macOS-MHXXRecomp.0.11.1-macos.2.zip`을 받아 압축을 풀고 `MHXXRecomp.app`을 **응용 프로그램**으로 옮깁니다.
+1. [릴리스 페이지](https://github.com/knog99999/MHXXRecomp/releases/tag/v0.11.1-macos.3)에서 `macOS-MHXXRecomp.0.11.1-macos.3.zip`을 받아 압축을 풀고 `MHXXRecomp.app`을 **응용 프로그램**으로 옮깁니다.
 2. Apple 명령어 라인 도구가 없다면 터미널에서 `xcode-select --install`을 실행하고 설치를 마칩니다.
 3. Finder에서 **⇧⌘G**를 누르고 `~/Library/Application Support/`로 이동합니다. 아래처럼 폴더를 만들고 `exefs`와 `romfs`를 통째로 복사합니다.
 
@@ -106,7 +107,7 @@ Mac에서 세 플랫폼의 통신 코드를 두 개씩 짝지어 접속과 합�
 Apple Silicon Mac에서 경로에 공백이 없는 폴더를 열고 Mac 배포판과 같은 버전의 소스를 받으세요. 최신 개발 코드를 쓰려면 아래 태그 대신 `develop`을 지정하세요.
 
 ```sh
-git clone --branch v0.11.1-macos.2 https://github.com/knog99999/MHXXRecomp.git
+git clone --branch v0.11.1-macos.3 https://github.com/knog99999/MHXXRecomp.git
 cd MHXXRecomp
 ```
 
