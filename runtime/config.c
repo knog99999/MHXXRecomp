@@ -25,6 +25,11 @@
     {SDL_SCANCODE_Q}, {SDL_SCANCODE_E}, {SDL_SCANCODE_TAB}, {SDL_SCANCODE_T}, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, \
     {SDL_SCANCODE_BACKSPACE}, {SDL_SCANCODE_UP}, {SDL_SCANCODE_DOWN}, {SDL_SCANCODE_LEFT}, {SDL_SCANCODE_RIGHT},          \
     {SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL}, {SDL_SCANCODE_LALT, SDL_SCANCODE_RALT}, {KEY_WHEEL_UP}, {KEY_WHEEL_DOWN}}
+#ifdef MHXX_IPAD
+#define DEFAULT_ANISOTROPY 2  // 4x
+#else
+#define DEFAULT_ANISOTROPY 4  // 16x
+#endif
 #define CONFIG_DEFAULT_VALUES                                                                       \
     /* [Display] */                                                                                 \
     .display_mode = DISPLAY_BORDERLESS,                                                             \
@@ -49,7 +54,7 @@
     .fsr_animsurf = 1,                                                                              \
     /* [Graphics] */                                                                                \
     .draw_distance = 1.0f,                                                                          \
-    .anisotropy = 4,                                                                                \
+    .anisotropy = DEFAULT_ANISOTROPY,                                                               \
     .smooth_gradients = 0,                                                                          \
     /* [Performance] */                                                                             \
     .show_fps = 0,                                                                                  \
@@ -109,6 +114,7 @@
     .button_icons = 0,                                                                              \
     .menu_theme = THEME_HUNTER,                                                                     \
     .menu_scale = 100,                                                                              \
+    .show_cheats_tab = 1,                                                                           \
     .updates = UPDATES_ASK,                                                                         \
     .save_location = "",                                                                            \
 
@@ -225,8 +231,13 @@ static const char DEFAULT_INI[] =
     "; Anisotropic filtering: keeps the ground, walls and other textures seen at a slant sharp instead of blurred.\n"
     "; The Switch used little or none of it; 16x costs almost nothing on a PC graphics card. Takes effect at the next start\n"
     "; Game, 2x, 4x, 8x, 16x\n"
+#ifdef MHXX_IPAD
+    "; Default: 4x\n"
+    "Anisotropy = 4x\n"
+#else
     "; Default: 16x\n"
     "Anisotropy = 16x\n"
+#endif
     "\n"
     "; Saves every texture the game shows, once, as textures/dump/<name>.png: the start of a texture pack (upscale\n"
     "; them, keep the names). Slows loading a little while on. Takes effect at the next start\n"
@@ -567,6 +578,12 @@ static const char DEFAULT_INI[] =
     "; Default: 100\n"
     "MenuScale = 100\n"
     "\n"
+#ifdef MHXX_IPAD
+    "; Show the Cheats tab without changing any active cheats\n"
+    "; Default: On\n"
+    "ShowCheatsTab = On\n"
+    "\n"
+#endif
     "; While the game runs, a small note at the bottom left when a newer release is out on GitHub (checked a minute\n"
     "; after the start, then every 30 minutes; nothing is downloaded: update from the launcher)\n"
     "; On, Off\n"
@@ -806,6 +823,9 @@ const ConfigSetting g_settings[] = {
     {"Application", "ButtonIcons", SET_CHOICE, F(button_icons), 0, 0, 0, "Xbox,Switch,PlayStation", NULL, false, ERR_ICONS},
     {"Application", "Theme", SET_CHOICE, F(menu_theme), 0, 0, 0, "Gold,Blue,Hunter,DoubleCross", NULL, false, ERR_MISC},
     {"Application", "MenuScale", SET_INT, F(menu_scale), 0, 50, 200, NULL, NULL, false, ERR_SCALE},
+#ifdef MHXX_IPAD
+    ON_OFF("Application", "ShowCheatsTab", show_cheats_tab, false),
+#endif
     ON_OFF("Application", "UpdateNotice", update_notice, false),
     {"Application", "Updates", SET_CHOICE, F(updates), 0, 0, 0, "Ask,Auto|automatic,Off|never", NULL, false, ERR_UPDATES},
     {"Application", "SaveLocation", SET_TEXT, F(save_location), sizeof g_config.save_location, 0, 0, NULL, NULL, true, ERR_FOLDER},

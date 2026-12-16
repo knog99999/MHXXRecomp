@@ -20,6 +20,9 @@
 #include <vector>
 
 #include "imgui.h"
+#ifdef __APPLE__
+#include "cloud/cloud.h"
+#endif
 #include "imgui_internal.h"  // (RegisterUserTexture: the game's pictures for plugins)
 #ifndef MHGU_NULL_BACKEND
 #include "backends/imgui_impl_vulkan.h"
@@ -33,6 +36,9 @@ static void ImGui_ImplVulkan_UpdateTexture(ImTextureData *) {}
 #include "forge.h"
 #include "menu_confirm.h"
 #include "overlay.h"
+#ifdef MHXX_IPAD
+#include "platform.h"
+#endif
 #include "hle/chat.h"
 #include "settings_panel.h"
 #include "settings_locale.h"
@@ -387,6 +393,7 @@ static void forge_style(ImGuiStyle &style) {  // Forge's own (source/forge/graph
     c[ImGuiCol_NavWindowingDimBg] = c[ImGuiCol_ModalWindowDimBg] = dim;
 }
 
+#ifndef MHXX_IPAD
 // Hangul for the Korean settings menu ([Application] Language = Korean): a font with it merged into the menu's, its
 // glyphs loaded as they are drawn (ImGui 1.92). fonts/menu.ttf in the game folder (any .ttf / .otf / .ttc), else the
 // system's: Malgun Gothic on Windows, Apple SD Gothic Neo on macOS, Noto Sans CJK or Nanum Gothic on Linux and
@@ -424,6 +431,8 @@ static const char *korean_font(void) {
     return nullptr;
 }
 
+#endif
+
 // Japanese the Hangul font lacks (a Japanese hunter's name in voice chat's names): Windows' own Japanese fonts, merged
 // after it (so only for what it has no glyph for). Noto Sans CJK (Linux, Android) has Japanese already.
 static const char *japanese_font(void) {
@@ -457,6 +466,19 @@ void overlay_init(const char *font_path, float font_size, int menu_key) {
     cfg.SizePixels = g_font_size;
     ImFont *font = font_path ? io.Fonts->AddFontFromFileTTF(font_path, g_font_size, &cfg) : nullptr;
     if (!font) io.Fonts->AddFontDefaultVector(&cfg);
+#ifdef MHXX_IPAD
+    // iPadOS doesn't expose the desktop font files. Reuse the copy already
+    // embedded for the Korean patch. The font atlas must not free this memory.
+    {
+        extern const unsigned char mhxx_paperlogy_ttf[] asm("_mhxx_paperlogy_ttf");
+        extern const unsigned char mhxx_paperlogy_ttf_end[] asm("_mhxx_paperlogy_ttf_end");
+        ImFontConfig merge;
+        merge.MergeMode = true;
+        merge.FontDataOwnedByAtlas = false;
+        io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(mhxx_paperlogy_ttf),
+                                       int(mhxx_paperlogy_ttf_end - mhxx_paperlogy_ttf), g_font_size, &merge);
+    }
+#else
     if (const char *ko = korean_font()) {
         ImFontConfig merge;
         merge.MergeMode = true;
@@ -465,6 +487,7 @@ void overlay_init(const char *font_path, float font_size, int menu_key) {
         LOG("[overlay] Hangul font %s%s\n", ko, ok ? "" : ": could not be read");
     } else
         LOG("[overlay] no Hangul font found (put one at fonts/menu.ttf): Korean shows as boxes\n");
+#endif
     if (const char *ja = japanese_font()) {
         ImFontConfig merge;
         merge.MergeMode = true;
@@ -702,6 +725,58 @@ static void draw_voice(float scale) {
 static std::mutex g_snap_lock;  // the copy the render thread draws
 static ImDrawData g_snap;
 static std::atomic<uint32_t> g_disp_w, g_disp_h;
+#ifdef MHXX_IPAD
+// Use the same paths as F1 and the configured Forge key, including the
+// settings panel's back / unsaved changes prompt.
+void overlay_ipad_menu(void) {
+    if (!g_enabled) return;
+    if (g_settings_open) { overlay_toggle_settings(); return; }
+    if (g_forge_open) { set_open(false); return; }
+    const SDL_MessageBoxButtonData buttons[] = {
+        {0, 1, "게임 설정"},
+        {0, 2, "모드 설정"},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "취소"}
+    };
+    char message[256];
+    SDL_snprintf(message, sizeof message,
+                 "현재 3D  %d×%d   ·   프레임 제한  %.0f fps\n기기 열 상태  ·  %s\n\n왼쪽 위를 다시 누르면 돌아갑니다.",
+                 g_config.render_w, g_config.render_h, config_live_fps(), ipad_thermal_label());
+    const SDL_MessageBoxData dialog = {
+        SDL_MESSAGEBOX_INFORMATION, ui_window(), "설정", message,
+        (int)SDL_arraysize(buttons), buttons, nullptr
+    };
+    int selected = 0;
+    if (!SDL_ShowMessageBox(&dialog, &selected)) {
+        LOG("[overlay] iPad menu: %s\n", SDL_GetError());
+        return;
+    }
+    if (selected == 1) overlay_toggle_settings();
+    if (selected == 2) set_open(true);
+}
+
+void overlay_ipad_touch(float x, float y, float scroll) {
+    if (!g_open || !g_disp_w || !g_disp_h) return;
+    // ImGui consumes window pixels, including on a Retina screen. Keep the
+    // pointer inside the overlay queue so taps never become gameplay input.
+    Ev v = {};
+    v.x = x * g_disp_w;
+    v.y = y * g_disp_h;
+    if (scroll) {
+        v.kind = Ev::POS;
+        queue(v);
+        v.kind = Ev::WHEEL;
+        v.x = 0;
+        v.y = scroll;
+        queue(v);
+    } else {
+        v.kind = Ev::BUTTON;
+        v.down = true;
+        queue(v);
+        v.down = false;
+        queue(v);
+    }
+}
+#endif
 static bool g_plugins_init;
 static uint64_t g_last_ns;
 
@@ -747,7 +822,7 @@ void overlay_frame(void *cpu) {
     bool chat = chat_composing(line, sizeof line);
     ImGuiIO &io = ImGui::GetIO();
     g_wants_text = open && io.WantTextInput;  // (as of the last frame; the window side reads it: runtime/textinput.c)
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__APPLE__)
     bool fps = config_show_fps() || config_show_battery() == BATTERY_ALONE;
 #else
     bool fps = config_show_fps();
@@ -756,7 +831,11 @@ void overlay_frame(void *cpu) {
     char update_version[64];
     float update_age = 0;
     bool update = update_notice(now, update_version, sizeof update_version, &update_age);
-    if (!open && !free_render && !notice && !chat && !fps && !voice && !update) {  // (nothing to draw)
+    const char *cloud = nullptr;
+#ifdef __APPLE__
+    cloud = cloud_notice();
+#endif
+    if (!open && !free_render && !notice && !chat && !fps && !voice && !update && !cloud) {  // (nothing to draw)
         std::lock_guard<std::mutex> l(g_snap_lock);
         if (g_snap.Valid) snap_clear();
         apply_input(io);  // (keep the queue short)
@@ -824,6 +903,15 @@ void overlay_frame(void *cpu) {
     if (fps) draw_fps(now);
     if (voice) draw_voice(scale);
     if (update) draw_update(update_age, update_version, scale);
+    if (cloud) {
+        auto *draw = ImGui::GetForegroundDrawList();
+        float size = 17 * scale;
+        ImVec2 text = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, cloud);
+        float x = w - text.x - 32 * scale, y = (fps ? 48 : 22) * scale;
+        draw->AddRectFilled({x - 12 * scale, y - 8 * scale}, {w - 20 * scale, y + text.y + 8 * scale},
+                            IM_COL32(15, 27, 38, 225), 9 * scale);
+        draw->AddText(ImGui::GetFont(), size, {x, y}, IM_COL32(238, 248, 255, 255), cloud);
+    }
     ImGui::Render();
 
     ImDrawData *dd = ImGui::GetDrawData();

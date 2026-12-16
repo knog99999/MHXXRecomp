@@ -141,5 +141,6 @@ make test-macos-save
   ```
   업스케일 프로그램(realesrgan-ncnn-vulkan, Apple Silicon 지원)은 처음 실행 때 자동으로 받습니다. 앱으로 실행한다면
   마지막 경로를 `~/Library/Application\ Support/MHXXRecomp/textures/load`로 바꾸세요.
+- Windows 및 iPad와 함께 플레이하려면 **네트워크** 탭 상단의 멀티플레이 호환 버전을 맞춘 뒤 게임에서 **로컬 통신**을 선택하세요. [같은 네트워크와 인터넷에서 접속하는 방법](IPAD.md#windows-및-mac과-함께-플레이하기)을 참고하세요. Mac에서는 **찾을 호스트**가 네트워크 탭에 바로 표시됩니다.
 - 음성 채팅을 처음 켜면 macOS가 마이크 접근을 물어봅니다. 거절했다면 시스템 설정 > 개인정보 보호 및 보안 > 마이크에서
   MHXX Recomp(터미널에서 실행했다면 터미널)를 켜세요. 로컬 네트워크 접근도 같은 곳에서 켤 수 있습니다.

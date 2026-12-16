@@ -9,6 +9,7 @@
 #                                                   start build/mhxx-launcher.exe
 # build/ holds only the game folder (what a player copies); the compiler's files go to obj/.
 #   make PLATFORM=android ABI=arm64-v8a|x86_64      the Android APK instead (android/android.mk): build-android/
+#   make PLATFORM=ipad                             local iPad executable + Xcode signing project (docs/IPAD.md)
 UNAME := $(shell uname -s)
 ifneq ($(filter MINGW% MSYS% CYGWIN% Windows_NT,$(UNAME) $(OS)),)
 PLATFORM := windows
@@ -38,6 +39,11 @@ endif
 # SHA-256 of standard input: sha256sum (macOS 14 and newer, Linux, MSYS2), or Perl's shasum (macOS 13 has only that)
 SHA256SUM := $(if $(shell command -v sha256sum 2>/dev/null),sha256sum,shasum -a 256)
 ANDROID  := $(filter android,$(PLATFORM))
+ifeq ($(PLATFORM),ipad)
+B        ?= build-ipad
+O        ?= obj-ipad
+GENARCH  ?=
+endif
 ABI      ?= arm64-v8a
 
 GAME     ?= ../mhxx/game
@@ -168,6 +174,8 @@ WINDRES  ?= $(if $(shell command -v llvm-windres 2>/dev/null),llvm-windres,windr
 ICON_RES := $(O)/icon.res.o
 else ifeq ($(PLATFORM),android)
 include android/android.mk
+else ifeq ($(PLATFORM),ipad)
+include ipad/ipad.mk
 else ifeq ($(PLATFORM),darwin)
 # Built for macOS $(MACOS_MIN) and newer, against SDL3, FFmpeg, shaderc and the Vulkan loader that tools/macos_deps.sh
 # built for it in $(DEPS) (make macos-deps; Homebrew's load only on the macOS they were installed on). From Homebrew:
@@ -176,7 +184,7 @@ BREW     ?= $(shell brew --prefix 2>/dev/null || echo /opt/homebrew)
 DEPS     ?= third_party/macos-deps
 MACOS_MIN ?= 13.0
 ifeq ($(wildcard $(DEPS)/lib/libSDL3.dylib),)
-ifeq ($(filter macos-deps gen clean test-lift test-settings-locale test-macos-save,$(MAKECMDGOALS)),)
+ifeq ($(filter macos-deps gen clean test-lift test-settings-locale test-macos-save test-cloud,$(MAKECMDGOALS)),)
 $(error no libraries in $(DEPS): make macos-deps first (docs/MACOS.md))
 endif
 endif
@@ -193,7 +201,7 @@ $(O)/rt/voice.o: $(wildcard $(DEPS)/.opus)
 LDFLAGS  := -L$(DEPS)/lib -Wl,-rpath,$(abspath $(DEPS)/lib) $(MINFLAG) -rdynamic -lSDL3 $(AV_LIBS) $(OPUS_LIBS) \
             -lvulkan -lshaderc_shared -lz -lpthread -lm -framework Cocoa -framework Metal
 # (the Settings menu; building the game code on a player's Mac)
-RT_OBJC  := runtime/platform/darwin_menu.m runtime/platform/darwin_gamecode.m
+RT_OBJC  := runtime/platform/darwin_menu.m runtime/platform/darwin_gamecode.m runtime/cloud/cloud.m runtime/cloud/drive.m runtime/cloud/history.m
 RT_SRC   += runtime/platform/darwin_save.c
 GAMELIB  := $(B)/mhgugame.dylib
 # (a Mach-O bundle: the game code's imports of runtime functions resolve against the executable at link time)
@@ -240,7 +248,7 @@ SHADER_ID := $(shell cat $(SHADER_SRCS) | tr -d '\r' | $(SHA256SUM) | cut -c1-16
 VERSION ?= $(shell git describe --tags 2>/dev/null || echo unknown)
 
 RT_OBJ   = $(patsubst runtime/%.c,$(O)/rt/%.o,$(RT_SRC)) $(patsubst runtime/%.m,$(O)/rt/%.o,$(RT_OBJC)) $(RT_CXX) $(O)/rt/overlay.o $(O)/rt/settings_panel.o $(IMGUI_OBJ) \
-           $(O)/updater/sha256.o $(O)/updater/http.o $(O)/updater/json.o $(ICON_RES) $(RNNOISE_OBJ)
+           $(O)/updater/sha256.o $(if $(filter ipad,$(PLATFORM)),,$(O)/updater/http.o $(O)/updater/json.o) $(ICON_RES) $(RNNOISE_OBJ)
 # RNNoise 0.1.1 (third_party/rnnoise, BSD): voice chat's noise suppression (runtime/voice.c)
 RNNOISE_SRC := $(addprefix third_party/rnnoise/src/,denoise.c rnn.c rnn_data.c pitch.c kiss_fft.c celt_lpc.c)
 RNNOISE_OBJ := $(patsubst third_party/rnnoise/src/%.c,$(O)/rnnoise/%.o,$(RNNOISE_SRC))
@@ -290,10 +298,27 @@ else
 RT_CXX   := $(O)/rt/nvn/vulkan/vma.o $(FSR_OBJ)
 endif
 
+ifeq ($(PLATFORM),ipad)
+all: ipad-project
+else
 all: $(EXE) $(if $(GEN_SRC),$(GAMELIB)) $(if $(filter windows,$(PLATFORM)),bundle) \
      $(if $(ANDROID),apk,data licenses pipelist $(if $(filter darwin,$(PLATFORM)),,launcher texextract))
+endif
 
 ifeq ($(PLATFORM),darwin)
+# Exercise the version frames without opening a LAN socket or contacting the hub.
+.PHONY: test-ldn-compat
+test-ldn-compat:
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -Wl,-dead_strip tests/test_ldn_compat.c -o $(O)/settings-test/test-ldn-compat
+	$(O)/settings-test/test-ldn-compat
+
+.PHONY: test-ipad-voice
+test-ipad-voice: $(RNNOISE_OBJ)
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -DMHXX_IPAD tests/test_ipad_voice.c $^ $(TEST_LDFLAGS) $(SDL_LIBS) $(OPUS_LIBS) -o $(O)/settings-test/test-ipad-voice
+	$(O)/settings-test/test-ipad-voice
+
 # Discard unrelated loader and interpreter code so the test needs no game files.
 .PHONY: test-mod-padding
 test-mod-padding:
@@ -310,6 +335,30 @@ test-solo-balance:
 	    printf '0 0 0.6\n10101 0 0.5\n10101 7 0.4\n' > solo_balance.tsv && ../test-solo-balance custom && \
 	    echo '10101 7 0.3' >> solo_balance.tsv && ../test-solo-balance invalid)
 	@echo "test-solo-balance: OK"
+
+.PHONY: test-ipad-power
+test-ipad-power:
+	@mkdir -p $(O)/settings-test
+	$(CC) -O2 -Wall -Wextra $(OSFLAGS) -Wl,-dead_strip -fobjc-arc -DMHXX_IPAD -framework Foundation -Iruntime tests/test_ipad_power.m runtime/config.c runtime/platform/darwin.c -o $(O)/settings-test/test-ipad-power
+	$(O)/settings-test/test-ipad-power
+
+.PHONY: test-ipad-touch
+test-ipad-touch:
+	@mkdir -p $(O)/settings-test
+	$(CC) -Wall -Wextra $(OSFLAGS) -Iruntime tests/test_ipad_touch.c -o $(O)/settings-test/test-ipad-touch
+	$(O)/settings-test/test-ipad-touch
+
+.PHONY: test-cloud
+test-cloud:
+	@mkdir -p $(O)/settings-test
+	$(CC) -Wall -Wextra $(MINFLAG) -fobjc-arc -framework Foundation -lz -Iruntime tests/test_cloud.m runtime/cloud/history.m runtime/cloud/drive.m -o $(O)/settings-test/test-cloud
+	$(O)/settings-test/test-cloud
+
+.PHONY: test-cloud-runtime
+test-cloud-runtime:
+	@mkdir -p $(O)/settings-test
+	$(CC) -Wall -Wextra $(OSFLAGS) -fobjc-arc -framework Foundation -lz -Iruntime tests/test_cloud_runtime.m runtime/cloud/history.m runtime/cloud/drive.m -L$(DEPS)/lib -Wl,-rpath,$(abspath $(DEPS)/lib) -lSDL3 -o $(O)/settings-test/test-cloud-runtime
+	$(O)/settings-test/test-cloud-runtime
 
 .PHONY: test-macos-save
 test-macos-save:
@@ -400,6 +449,10 @@ $(O)/rt/%.o: runtime/%.c $(RT_HDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(RTFLAGS) -c $< -o $@
 
+$(O)/rt/cloud/%.o: runtime/cloud/%.m $(wildcard runtime/cloud/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) $(RTFLAGS) -fobjc-arc -c $< -o $@
+
 $(O)/rt/%.o: runtime/%.m $(RT_HDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(RTFLAGS) -fobjc-arc -c $< -o $@
@@ -475,6 +528,10 @@ $(1):
 	echo "$(3)  $$@.part" | $(SHA256SUM) -c -
 	mv -f $$@.part $$@
 endef
+ifeq ($(PLATFORM),ipad)
+$(eval $(call FETCH,$(MVK_TAR),$(MVK_URL),$(MVK_SHA256)))
+$(eval $(call FETCH,$(OPUS_TAR),$(OPUS_URL),$(OPUS_SHA256)))
+endif
 $(eval $(call FETCH,$(FFMPEG_TAR),https://ffmpeg.org/releases/ffmpeg-$(FFMPEG_VER).tar.xz,$(FFMPEG_SHA256)))
 $(eval $(call FETCH,$(SDL3_TAR),https://github.com/libsdl-org/SDL/releases/download/release-$(SDL3_VER)/SDL3-$(SDL3_VER).tar.gz,$(SDL3_SHA256)))
 $(eval $(call FETCH,third_party/shaderc/shaderc-$(SHADERC_VER).tar.gz,https://github.com/google/shaderc/archive/refs/tags/v$(SHADERC_VER).tar.gz,f06ce5bcca94e5df7f34e115743597d0ad2e13c5fe9213c67dc8c76031241947))
@@ -577,10 +634,12 @@ $(B)/licenses/shaderc.txt: $(SHADERC_DIR)/.built
 	   for f in LICENSE third_party/glslang/LICENSE.txt third_party/spirv-tools/LICENSE third_party/spirv-headers/LICENSE; do \
 	     echo; echo "==== $$f"; echo; cat $(SHADERC_DIR)/src/$$f; done; } > $@
 
+ifneq ($(PLATFORM),ipad)
 $(GAMELIB): $(GEN_OBJ) | $(EXE)
 	@mkdir -p $(O)
 	$(CC) $(GAMELIB_LDFLAGS) -o $(O)/gamelib.tmp $^
 	mv -f $(O)/gamelib.tmp $@
+endif
 
 PY := $(firstword $(wildcard tools/venv/Scripts/python.exe) $(wildcard tools/venv/bin/python) python3)
 
@@ -661,7 +720,7 @@ BONUS ?= $(wildcard $(B)/bonus/system)
 ANDROID_DIST ?= $(if $(filter windows,$(PLATFORM)),$(wildcard $(if $(ANDROID_HOME),$(shell cygpath -u '$(ANDROID_HOME)'),/c/Android/Sdk)/ndk/*))
 CHECK_VERSION = @echo '$(VERSION)' | grep -Eq '^[0-9]+(\.[0-9]+)*$$' || \
 	{ echo "dist: '$(VERSION)' is not a release version: make dist VERSION=<the release's tag, e.g. 0.10.4>"; exit 1; }
-ifndef ANDROID
+ifeq ($(filter android ipad,$(PLATFORM)),)
 dist: all
 	$(CHECK_VERSION)
 	$(PY) tools/dist.py $(B) $(DIST) $(PLATFORM) $(VERSION) $(if $(BONUS),--bonus "$(BONUS)")
@@ -703,11 +762,22 @@ include android/apk.mk
 endif
 
 # Exercise real ImGui navigation without a game dump or graphics device.
+PANEL_TEST_DEPS := $(O)/rt/modorder.o $(O)/rt/arcmerge.o $(O)/rt/config.o $(O)/rt/config_store.o $(O)/rt/log.o $(O)/imgui/imgui/imgui.o $(O)/imgui/imgui/imgui_draw.o $(O)/imgui/imgui/imgui_tables.o $(O)/imgui/imgui/imgui_widgets.o $(LIB_STAMPS)
 .PHONY: test-settings-panel
-test-settings-panel: $(O)/rt/settings_panel.o $(O)/rt/modorder.o $(O)/rt/arcmerge.o $(O)/rt/config.o $(O)/rt/config_store.o $(O)/rt/log.o $(O)/imgui/imgui/imgui.o $(O)/imgui/imgui/imgui_draw.o $(O)/imgui/imgui/imgui_tables.o $(O)/imgui/imgui/imgui_widgets.o $(LIB_STAMPS)
+test-settings-panel: $(O)/rt/settings_panel.o $(PANEL_TEST_DEPS)
 	@mkdir -p $(O)/settings-test
 	$(CXX) $(IMGUIFLAGS) -Iruntime tests/test_settings_panel.cpp $(filter %.o,$^) $(TEST_LDFLAGS) $(SDL_LIBS) -lz -o $(O)/settings-test/test-settings-panel$(if $(filter windows,$(PLATFORM)),.exe)
 	$(O)/settings-test/test-settings-panel$(if $(filter windows,$(PLATFORM)),.exe)
+
+ifeq ($(PLATFORM),darwin)
+# Run the iPad layout and touch input on the host with isolated settings fixtures.
+.PHONY: test-ipad-settings-panel
+test-ipad-settings-panel: $(filter-out $(O)/rt/config.o,$(PANEL_TEST_DEPS))
+	@mkdir -p $(O)/settings-test/ipad
+	$(CC) $(RTFLAGS) -DMHXX_IPAD -c runtime/config.c -o $(O)/settings-test/ipad/config.o
+	$(CXX) $(IMGUIFLAGS) -DMHXX_IPAD -Iruntime tests/test_settings_panel.cpp runtime/settings_panel.cpp $(O)/settings-test/ipad/config.o $(filter %.o,$^) $(TEST_LDFLAGS) $(SDL_LIBS) -lz -o $(O)/settings-test/ipad/test-panel
+	cd $(O)/settings-test/ipad && ./test-panel
+endif
 
 # Translation coverage for both host-menu languages; no game files required.
 .PHONY: test-settings-locale

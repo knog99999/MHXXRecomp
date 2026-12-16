@@ -120,11 +120,13 @@ typedef struct {
     char tag[4];
     char version[28];
 } PortVer;
-extern const char *g_port_version;
+#ifdef MHXX_LDN_RELEASE
+_Static_assert(sizeof(MHXX_LDN_RELEASE) <= sizeof(((PortVer *)0)->version), "LDN release must fit in MXV1");
+#endif
 static PortVer port_ver(void) {
     PortVer v = {{0}};
     memcpy(v.tag, VER_TAG, 4);
-    snprintf(v.version, sizeof v.version, "%s", g_port_version);
+    snprintf(v.version, sizeof v.version, "%s", ldn_version());
     return v;
 }
 // the version in a frame from `at` on, if it has one ("" for an older peer)
@@ -610,17 +612,17 @@ static void *station_thread(void *arg) {
     peer_ver(buf, n, (int)sizeof h, theirs, sizeof theirs);
     if (!h.scan_only) {
         bool warn;
-        if (!versions_match(g_port_version, theirs, &warn)) {
+        if (!versions_match(ldn_version(), theirs, &warn)) {
             uint32_t r = R_CONNECT_REJECTED;
             PortVer v = port_ver();
             frame_send(acc.s, F_REFUSE, &r, 4, &v, sizeof v);
             hclose(acc.s);
-            LOG("[ldn] refused %.32s: version %s, this one %s\n", h.name, *theirs ? theirs : "0.8.x or before", g_port_version);
+            LOG("[ldn] refused %.32s: version %s, this one %s\n", h.name, *theirs ? theirs : "0.8.x or before", ldn_version());
             version_notice(true, theirs, true);
             return NULL;
         }
         if (warn) {
-            LOG("[ldn] %.32s has version %s, this one %s (a development build: let in)\n", h.name, theirs, g_port_version);
+            LOG("[ldn] %.32s has version %s, this one %s (a development build: let in)\n", h.name, theirs, ldn_version());
             version_notice(true, theirs, false);
         }
     }
@@ -915,7 +917,7 @@ static void version_notice(bool host, const char *theirs, bool refused) {
     snprintf(line, sizeof line,
              settings_text(lang, host ? UI_TEXT("A player with version %s tried to join (yours: %s)")
                                       : UI_TEXT("The host has version %s (yours: %s)")),
-             v, g_port_version);
+             v, ldn_version());
     overlay_notice(line, settings_text(lang, refused ? UI_TEXT("Players of different versions can't play together: update to the same version in the launcher.")
                                                      : UI_TEXT("A development build: played together anyway.")));
 }
@@ -1799,14 +1801,14 @@ static uint32_t connect_network(const uint8_t *info, const uint8_t *user, uint16
     peer_ver(buf, n, 8 + NETINFO_SIZE, theirs, sizeof theirs);
     {  // (a host from 0.8.x or before lets anyone in: this side says no)
         bool warn;
-        if (type == F_WELCOME && !versions_match(g_port_version, theirs, &warn)) {
+        if (type == F_WELCOME && !versions_match(ldn_version(), theirs, &warn)) {
             hclose(s);
-            LOG("[ldn] the host has version %s, this one %s: not joined\n", *theirs ? theirs : "0.8.x or before", g_port_version);
+            LOG("[ldn] the host has version %s, this one %s: not joined\n", *theirs ? theirs : "0.8.x or before", ldn_version());
             version_notice(false, theirs, true);
             return R_CONNECT_REJECTED;
         }
         if (type == F_WELCOME && warn) {
-            LOG("[ldn] the host has version %s, this one %s (a development build: joined)\n", theirs, g_port_version);
+            LOG("[ldn] the host has version %s, this one %s (a development build: joined)\n", theirs, ldn_version());
             version_notice(false, theirs, false);
         }
     }

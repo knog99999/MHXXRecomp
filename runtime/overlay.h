@@ -24,6 +24,10 @@ void overlay_request_close(void); // Close / Alt+F4 routes to controller confirm
 void overlay_face_positions(const int positions[4]);
 int overlay_face_position(int semantic); // A, B, X, Y -> physical south/east/west/north.
 void overlay_toggle_settings(void); // host main thread: F1 or Start + Back
+#ifdef MHXX_IPAD
+void overlay_ipad_menu(void);
+void overlay_ipad_touch(float x, float y, float scroll); // normalized touch, zero scroll for a tap
+#endif
 // Any thread: a notice shown over the game for a few seconds (title on its own line; the latest replaces any other).
 void overlay_notice(const char *title, const char *text);
 // Any thread: the same box kept up (no fading) until overlay_notice_release or another notice; called again with

@@ -3,7 +3,7 @@
 // pre-release, a version above this one): first a minute after the start, then every 30 minutes; each new version
 // noted once. Nothing is downloaded or installed here (the launcher does that). Not for a development build.
 #include "updatecheck.h"
-#ifdef __ANDROID__  // (the Android build has no HTTPS of its own: no note)
+#if defined(__ANDROID__) || defined(MHXX_IPAD)  // mobile builds have no desktop updater
 void update_check_start(void) {}
 bool update_notice(uint64_t now, char *version, size_t size, float *age) { (void)now, (void)version, (void)size, (void)age; return false; }
 #else

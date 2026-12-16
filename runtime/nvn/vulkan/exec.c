@@ -32,6 +32,7 @@
 
 #include "../../kernel.h"
 #include "fsr.h"
+#include "index16.h"
 #include "shaders.h"
 #include "vk.h"
 
@@ -3120,7 +3121,7 @@ static void plist_load(void) {
         if (bs > s) s = bs;
         if (s) s[1] = 0; else exe[0] = 0;
         snprintf(path, sizeof path, "%spipelines.list", exe);
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(MHXX_IPAD)
         // (a macOS app carries it in Contents/Resources, beside Contents/MacOS: tools/make_app.py)
         if (plat_in_app_bundle()) snprintf(path, sizeof path, "%s../Resources/pipelines.list", exe);
 #endif
@@ -4185,11 +4186,6 @@ static bool movie_viewport(NvnTexture *y, const float *vp, float out[4]) {
 
 // The largest of n 16-bit indices, the restart index (skip) left out. Every indexed draw scans its indices to bound its
 // vertex data: 8% of the render thread with the plain loop, and clang doesn't vectorize it.
-static uint32_t max_index16_plain(const uint16_t *s, uint32_t n, uint16_t skip) {
-    uint32_t m = 0;
-    for (uint32_t i = 0; i < n; i++) if (s[i] > m && s[i] != skip) m = s[i];
-    return m;
-}
 #ifdef __x86_64__
 __attribute__((target("avx2"))) static uint32_t max_index16_avx2(const uint16_t *s, uint32_t n, uint16_t skip) {
     __m256i sk = _mm256_set1_epi16((short)skip), m256 = _mm256_setzero_si256();
@@ -4211,7 +4207,7 @@ static uint32_t max_index16(const uint16_t *s, uint32_t n, uint16_t skip) {
     if (avx2 < 0) { __builtin_cpu_init(); avx2 = __builtin_cpu_supports("avx2") != 0; }
     if (avx2) return max_index16_avx2(s, n, skip);
 #endif
-    return max_index16_plain(s, n, skip);
+    return max_index16_scan(s, n, skip);
 }
 
 static void draw(CmdRec *r, bool indexed) {

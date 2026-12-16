@@ -52,7 +52,7 @@ static const char *bonus_path(void) {
     // (the player's folder, not g_save_dir/..: SaveLocation can put the save anywhere)
     char user[1100];
     if (plat_user_dir(user, sizeof user)) snprintf(path, sizeof path, "%s/bonus/system", user);
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(MHXX_IPAD)
     // a macOS release app carries it in Contents/Resources/bonus (tools/make_app.py --bonus); the player's own wins
     char exe[1024];
     if (access(path, F_OK) && plat_in_app_bundle() && plat_exe_path(exe, sizeof exe) && strrchr(exe, '/')) {

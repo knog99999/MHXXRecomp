@@ -100,6 +100,10 @@ struct State {
     int capture_pad = 0;            // the Switch button (PAD_*) a controller button is being chosen for
     uint64_t capture_pad_since = 0;  // when that began (SDL_GetTicksNS): it gives up after PAD_CAPTURE_SECONDS
     bool aspect_custom = false;      // Aspect ratio: Custom chosen (its number shown though it is one of the named ones)
+#ifdef MHXX_IPAD
+    bool render_custom = false;      // Keep both fields visible while editing a size that matches a preset.
+    bool keyboard_expanded = false, network_expanded = false, voice_expanded = false;
+#endif
 } s;
 std::atomic<bool> request_exit, request_back, is_dirty, is_confirming, is_capturing, capture_mouse, capture_wheel,
     capture_pointing;
@@ -265,12 +269,23 @@ int mod_index(const std::string &name) {
     return -1;
 }
 bool dirty();
+float row_height(float font) {
+#ifdef MHXX_IPAD
+    // Touch events and ImGui both use framebuffer pixels. About 44 pt on an 11" iPad.
+    return std::max(font * 2.1f, ImGui::GetIO().DisplaySize.y * .054f);
+#else
+    return font * 2.1f;
+#endif
+}
 struct GuideLayout {
     ImVec2 offset[4];
     float height = 0;
 };
 GuideLayout guide_layout(float width) {
     GuideLayout layout;
+#ifdef MHXX_IPAD
+    layout.height = row_height(ImGui::GetFontSize());
+#else
     float f = ImGui::GetFontSize(), x = 0, y = 0;
     const char *labels[] = {"Navigation", "Confirm", "Back", "Save"};
     for (int i = 0; i < 4; i++) {
@@ -283,8 +298,10 @@ GuideLayout guide_layout(float width) {
         x += item_width + f;
     }
     layout.height = y + f;
+#endif
     return layout;
 }
+#ifndef MHXX_IPAD
 void draw_guides(ImGuiWindow *window, const GuideLayout &layout, float top) {
     auto *draw = window->DrawList;
     ImVec2 start(window->InnerRect.Min.x + ImGui::GetStyle().WindowPadding.x, top);
@@ -305,6 +322,7 @@ void draw_guides(ImGuiWindow *window, const GuideLayout &layout, float top) {
                       i == 3 && !dirty() ? theme().text_off : ImGui::GetColorU32(ImGuiCol_Text), tr(labels[i]));
     }
 }
+#endif
 bool confirmation() {
     return s.view == View::CloseChanges || s.view == View::Exit || s.view == View::Restart ||
            s.view == View::Reset;
@@ -370,6 +388,9 @@ bool equal(const Config &a, const Config &b) {
     SAME(discord_hunter);
     SAME(language);
     SAME(menu_scale);
+#ifdef MHXX_IPAD
+    SAME(show_cheats_tab);
+#endif
     SAME(menu_confirm);
     SAME(confirm_exit);
     SAME(show_fps);
@@ -654,6 +675,7 @@ void number(std::vector<Row> &r, const char *id, const char *name, int *p, int l
         r, id, tr(name), [p]() { return (double)*p; }, [p](double v) { *p = (int)v; }, low, high, step, true,
         key);
 }
+#ifndef MHXX_IPAD
 // The largest window the screens can show (the Resolution rows' range): the displays' desktop sizes and fullscreen
 // modes (DSR / VSR ones included), at most the file's 16384; 16384 when no display is known
 void screen_max(int &w, int &h) {
@@ -677,6 +699,7 @@ void screen_max(int &w, int &h) {
     }
     w = mw, h = mh;
 }
+#endif
 void number(std::vector<Row> &r, const std::string &id, const std::string &name, float *p, float low,
             float high, float step, const char *key = nullptr) {
     add_number(
@@ -925,9 +948,16 @@ void reset_section() {
     Config f = config_defaults(), &c = s.draft;
     switch (s.page) {
     case 0:
+#ifdef MHXX_IPAD
+        c.show_fps = f.show_fps;
+        c.show_battery = f.show_battery;
+        c.fps = f.fps;
+        s.render_custom = false;
+#else
         c.display_mode = f.display_mode;
         c.width = f.width;
         c.height = f.height;
+#endif
         c.render_w = f.render_w;
         c.render_h = f.render_h;
         c.aspect_ratio = f.aspect_ratio;
@@ -942,11 +972,15 @@ void reset_section() {
         c.fsr_objmotion = f.fsr_objmotion;
         c.fsr_reactive = f.fsr_reactive;
         c.fsr_animsurf = f.fsr_animsurf;
+#ifndef MHXX_IPAD
         c.show_fps = f.show_fps;
         c.show_battery = f.show_battery;
         c.fps = f.fps;
+#endif
         c.vsync = f.vsync;
+#ifndef MHXX_IPAD
         c.background_fps = f.background_fps;
+#endif
         c.shader_prewarm = f.shader_prewarm;
         c.draw_distance = f.draw_distance;
         c.smooth_gradients = f.smooth_gradients;
@@ -958,11 +992,19 @@ void reset_section() {
         c.fxaa_mode = f.fxaa_mode;
         c.volume = f.volume;
         c.mute_in_background = f.mute_in_background;
+        c.voice_mode = f.voice_mode;
+        c.talk_button = f.talk_button;
+        c.mic_volume = f.mic_volume;
+        c.voice_volume = f.voice_volume;
+        c.noise_suppression = f.noise_suppression;
+        SDL_strlcpy(c.talk_key, f.talk_key, sizeof c.talk_key);
         break;
     case 2:
         c.face_buttons = f.face_buttons;
         c.game_buttons = f.game_buttons;
+#ifndef MHXX_IPAD
         c.background_input = f.background_input;
+#endif
         c.menu_chord = f.menu_chord;
         c.gyro = f.gyro;
         c.combo_window = f.combo_window;
@@ -972,13 +1014,18 @@ void reset_section() {
         memcpy(c.pad_binds, f.pad_binds, sizeof c.pad_binds);
         break;
     case 3:
+#ifdef MHXX_IPAD
+        c.hub_consent = f.hub_consent;
+#endif
         c.ldn_port = f.ldn_port;
         SDL_strlcpy(c.ldn_join, f.ldn_join, sizeof c.ldn_join);
         SDL_strlcpy(c.nickname, f.nickname, sizeof c.nickname);
         SDL_strlcpy(c.ldn_server, f.ldn_server, sizeof c.ldn_server);
         SDL_strlcpy(c.ldn_key, f.ldn_key, sizeof c.ldn_key);
+#ifndef MHXX_IPAD
         c.discord = f.discord;
         c.discord_hunter = f.discord_hunter;
+#endif
         break;
     case 4:
         c.sync_small_monsters = f.sync_small_monsters;
@@ -986,7 +1033,9 @@ void reset_section() {
         c.share_urgent = f.share_urgent;
         c.share_deviant = f.share_deviant;
         c.quest_hold_send = f.quest_hold_send;
+#ifndef MHXX_IPAD
         c.hub_consent = f.hub_consent;
+#endif
         c.hp = f.hp;
         quest_keys();
         break;
@@ -1007,18 +1056,23 @@ void reset_section() {
         break;
 #endif
     case APP_PAGE:
+#ifdef MHXX_IPAD
+        c.show_cheats_tab = f.show_cheats_tab;
+#endif
         c.language = f.language;
         c.menu_theme = f.menu_theme;
         c.menu_scale = f.menu_scale;
         c.menu_confirm = f.menu_confirm;
-        SDL_strlcpy(c.save_location, f.save_location, sizeof c.save_location);
         c.button_icons = f.button_icons;
+#ifndef MHXX_IPAD
+        SDL_strlcpy(c.save_location, f.save_location, sizeof c.save_location);
         c.update_notice = f.update_notice;
         c.confirm_exit = f.confirm_exit;
         c.title_back_exit = f.title_back_exit;
+        c.updates = f.updates;
+#endif
         c.quest_skip = f.quest_skip;
         c.quest_skip_online = f.quest_skip_online;
-        c.updates = f.updates;
         c.bonus_content = f.bonus_content;
         break;
     }
@@ -1161,6 +1215,14 @@ void mods_rows(std::vector<Row> &r) {
         Row row;
         row.id = "mod." + name;
         row.title = name;
+#ifdef MHXX_IPAD
+        if (s.draft.language == 2) {
+            if (const auto *mod = settings_mod_ko(name.c_str())) {
+                row.title = std::string(mod->label) + " · " + name;
+                row.help = mod->help;
+            }
+        }
+#endif
         row.value = std::string(tr(on ? "On" : "Off")) + (clash ? " !" : "");
         row.cold = true;
         auto set_on = [name](bool v) {
@@ -1215,11 +1277,250 @@ void mods_rows(std::vector<Row> &r) {
         !same_mods(order, mods.draft));
     action(r, "mods.rescan", tr("Rescan mods"), []() { rescan_mods(); });
 }
+void counter_rows(std::vector<Row> &r, Config &c) {
+    add_bool(r, "show.fps", "FPS counter", &c.show_fps, ini("ShowFPS"));
+#if defined(__ANDROID__) || defined(__APPLE__)
+    add_choice(r, "show.battery", "Battery indicator", c.show_battery, {tr("Off"), tr("With FPS counter"), tr("By itself")},
+               [](int v) { s.draft.show_battery = v; }, ini("ShowBattery"));
+#ifdef MHXX_IPAD
+    r.back().help = tr("Choose By itself to see the battery level even when the FPS counter is off.");
+#else
+    r.back().help = tr("The battery's charge, in the FPS counter's box or in a box of its own (drag it like the FPS counter).");
+#endif
+#endif
+}
+void frame_limit(std::vector<Row> &r, Config &c) {
+    number(r, "fps", "Frame rate limit", &c.fps, (int)lo("FPS"), (int)hi("FPS"), 1, ini("FPS"));
+    {  // left / right: one frame per second more or less; Confirm: the common ones
+        static const int presets[] = {30, 60, 90, 120, 150, 240};
+        r.back().menu = true;
+        Row copy = r.back();
+        r.back().activate = [copy]() {
+            std::vector<std::string> names;
+            int now = -1;
+            for (int i = 0; i < (int)std::size(presets); i++) {
+                names.push_back(std::to_string(presets[i]));
+                if (presets[i] <= s.draft.fps)
+                    now = presets[i] == s.draft.fps ? i : -1 - i;  // (not one of them: start at the one below)
+            }
+            choices(copy, names, now, [](int v) { s.draft.fps = presets[v]; });
+            if (now < -1)
+                focus("choice." + std::to_string(-1 - now));
+        };
+    }
+}
+#ifdef MHXX_IPAD
+void ipad_preset(std::vector<Row> &r, const Config &c) {
+    // The preset is a shortcut for editing the existing settings. Never store a
+    // second source of truth or overwrite a custom value when opening the menu.
+    struct Preset {
+        const char *name;
+        int fps, width, height, aniso; // log2 of the minimum filtering level
+    };
+    static constexpr Preset presets[] = {
+        {"Power saver", 30, 1280, 800, 1},
+        {"Balanced", 60, 0, 0, 2},
+        {"High quality", 60, 1920, 1200, 3},
+    };
+    int selected = -1;
+    std::vector<std::string> labels;
+    for (int i = 0; i < (int)std::size(presets); ++i) {
+        const Preset &p = presets[i];
+        if (c.fps == p.fps && c.render_w == p.width && c.render_h == p.height && c.anisotropy == p.aniso &&
+            c.fxaa && c.fxaa_mode == FXAA_ORIGINAL && c.msaa == 1 && !c.fsr)
+            selected = i;
+        std::string size = p.width ? fmt("%d×%d", p.width, p.height) : tr("Auto");
+        labels.push_back(fmt("%s · %d fps · %s · %dx", tr(p.name), p.fps, size.c_str(), 1 << p.aniso));
+    }
+    add_choice(r, "ipad.preset", "Graphics preset", selected, labels, [](int i) {
+        const Preset &p = presets[i];
+        Config &draft = s.draft;
+        draft.fps = p.fps;
+        draft.render_w = p.width;
+        draft.render_h = p.height;
+        draft.anisotropy = p.aniso;
+        draft.fxaa = 1;
+        draft.fxaa_mode = FXAA_ORIGINAL;
+        draft.msaa = 1;
+        draft.fsr = 0;
+        s.render_custom = false;
+    }, ini("RenderResolution"));
+    Row &row = r.back();
+    row.value = selected < 0 ? tr("Custom") : fmt("%s · %d fps", tr(presets[selected].name), c.fps);
+    row.help = tr("The list shows FPS, resolution and filtering. All presets use original FXAA with MSAA and FSR off. Save for the new frame limit. Reopen the app for resolution and filtering.");
+}
+
+void ipad_section(std::vector<Row> &r, const char *id, const char *name, bool &expanded) {
+    action(r, id, tr(name), [&expanded]() { expanded = !expanded; });
+    r.back().action = false;
+    r.back().value = tr(expanded ? "Collapse" : "Expand");
+    r.back().adjust = [&expanded](int direction) { expanded = direction > 0; };
+}
+
+void ipad_display(std::vector<Row> &r, Config &c) {
+    // g_config is the resolved boot size, including aspect and upscaling. The draft
+    // is the requested size for the next launch, where zero means Auto.
+    header(r, "ipad.current", fmt("Current 3D resolution   %d×%d", g_config.render_w, g_config.render_h));
+    frame_limit(r, c);
+    r.back().help = tr("Tap 30 or 60, then save to apply immediately. Tap the label for more limits.");
+
+    static constexpr int sizes[][2] = {{0, 0}, {1280, 800}, {1440, 900}, {1920, 1200}};
+    constexpr int custom = (int)std::size(sizes);
+    int selected = custom;
+    std::vector<std::string> names;
+    for (int i = 0; i < custom; ++i) {
+        const auto &size = sizes[i];
+        names.push_back(i ? fmt("%d×%d", size[0], size[1]) : tr("Auto"));
+        if (!s.render_custom && c.render_w == size[0] && c.render_h == size[1])
+            selected = i;
+    }
+    names.push_back(tr("Custom"));
+    add_choice(r, "render.auto", "Render resolution · after restart", selected, names, [](int v) {
+        Config &draft = s.draft;
+        s.render_custom = v == custom;
+        if (!s.render_custom) {
+            draft.render_w = sizes[v][0];
+            draft.render_h = sizes[v][1];
+        } else if (!draft.render_w) {
+            // RenderResolution is FSR's output, not its smaller input image.
+            draft.render_w = g_config.fsr ? (int)g_fsr_output[0] : g_config.render_w;
+            draft.render_h = g_config.fsr ? (int)g_fsr_output[1] : g_config.render_h;
+        }
+    }, ini("RenderResolution"));
+    r.back().help = tr("Save and reopen the app to change resolution. Aspect ratio and FSR can change the actual 3D size.");
+    if (selected == custom) {
+        s.render_custom = true;
+        number(r, "render.width", "Width", &c.render_w, 320, 16384, 80, ini("RenderResolution"));
+        number(r, "render.height", "Height", &c.render_h, 180, 16384, 50, ini("RenderResolution"));
+    }
+    counter_rows(r, c);
+}
+#endif
+void controller_row(std::vector<Row> &r) {
+    action(r, "padbinds", tr("Controller buttons"), []() { push(View::PadBinds, "pad.0"); });
+    r.back().help = tr("Which controller button presses each Switch button. Default keeps the usual one. To swap two buttons, set both. This menu itself always uses the usual buttons, so a wrong setting can be undone with the controller.");
+}
+void hub_consent_row(std::vector<Row> &r, Config &c) {
+    add_bool(r, "consent", "Hub server consent", &c.hub_consent, ini("HubConsent"));
+    r.back().help = tr("Agree to what the hub server keeps, to play over the internet. While you use it, its admin sees your hunter name and a port ID (a random code this port made), and keeps them for 3 days with the room and time, to act on reports (kick, ban). Your IP address is never stored or shown. Off: the hub server is never contacted; LAN and Search hosts still work.");
+}
+void voice_rows(std::vector<Row> &r) {
+    Config &c = s.draft;
+#ifdef MHXX_IPAD
+    ipad_section(r, "ipad.voice", "Voice chat", s.voice_expanded);
+    r.back().help = tr("Test locally or talk to players in your hub. Allow microphone access when prompted. Headphones help prevent echo.");
+    if (!s.voice_expanded) {
+        r.back().value = std::string(tr(c.voice_mode == 2 ? "Push to talk" : c.voice_mode ? "Always" : "Off")) + " · " + tr("Expand");
+        const char *error = voice_error();
+        if (*error && c.voice_mode) {
+            r.back().value = tr(error);
+            r.back().warn = true;
+        }
+        return;
+    }
+#else
+    header(r, "voice.header", tr("Voice chat"));
+#endif
+    add_choice(r, "voice.mode", "Voice chat", c.voice_mode, {tr("Off"), tr("Always"), tr("Push to talk")},
+               [](int v) {
+                   c.voice_mode = v;
+#ifdef MHXX_IPAD
+                   if (v == 2 && !c.talk_button) c.talk_button = 6;  // DualSense touchpad click
+#endif
+               }, ini("VoiceChat"));
+    if (c.voice_mode == 2) {
+#ifndef MHXX_IPAD
+        Row k;  // (chosen as the chat key is: KeyCapture, its bind -2)
+        k.id = "voice.key";
+        k.title = tr("Talk key");
+        keyed(k, ini("TalkKey"));
+        SDL_Scancode key = SDL_GetScancodeFromName(c.talk_key);
+        k.value = key != SDL_SCANCODE_UNKNOWN ? c.talk_key : tr("None");
+        if (const char *use = key != SDL_SCANCODE_UNKNOWN ? key_use((int)key, -2) : nullptr) {
+            k.value += std::string(" (") + tr("in use:") + " " + use + ")";
+            k.warn = true;
+        }
+        k.activate = []() { capture(-2, false); };
+        r.push_back(std::move(k));
+#endif
+        add_choice(r, "voice.button", "Talk button", c.talk_button,
+                   {tr("None"), tr("Share / Capture"), tr("Paddle 1"), tr("Paddle 2"), tr("Paddle 3"), tr("Paddle 4"), tr("Touchpad"),
+                    tr("Back / View"), tr("Left stick click"), tr("Right stick click")},
+                   [](int v) { c.talk_button = v; }, ini("TalkButton"));
+#ifdef MHXX_IPAD
+        r.back().help = tr("Hold the selected button to talk. On DualSense, press the touchpad down. Choose another button if your controller has no touchpad.");
+#endif
+    }
+    number(r, "voice.mic", "Mic volume (%)", &c.mic_volume, (int)lo("MicVolume"), (int)hi("MicVolume"), 5, ini("MicVolume"));
+    add_bool(r, "voice.noise", "Noise suppression", &c.noise_suppression, ini("NoiseSuppression"));
+    r.back().help = tr("Takes fans, keyboards and the room's noise out of your microphone before it is sent. Hear it with the microphone test.");
+    number(r, "voice.volume", "Voice volume (%)", &c.voice_volume, (int)lo("VoiceVolume"), (int)hi("VoiceVolume"), 5,
+           ini("VoiceVolume"));
+    {  // what the microphone hears, packed and unpacked as it will be sent, back at once; its level as a bar
+        Row t;
+        t.id = "voice.test";
+        t.title = tr("Mic test");
+        t.help = tr("Plays back what your microphone hears, as the other players will hear it, with its level. Confirm "
+                    "again to stop; closing the menu stops it too.");
+        if (voice_test_on()) {
+            voice_preview(c.mic_volume, c.voice_volume);
+            int bars = (int)(voice_mic_level() * 12.0f + 0.5f);
+            if (bars > 12) bars = 12;
+            t.value = std::string(tr("On")) + "  " + std::string(bars, '|') + std::string(12 - bars, '.');
+        } else {
+            const char *error = voice_error();
+            t.value = *error ? tr(error) : tr("Off");
+            t.warn = *error != 0;
+        }
+        t.activate = []() { voice_test(!voice_test_on()); };
+        r.push_back(std::move(t));
+    }
+    {  // the other players now in the network: each one's volume here (or muted), until the game closes
+        uint32_t ips[8];
+        char names[8][33];
+        int n = ldn_players(ips, names, 8);
+        static const int steps[] = {0, 25, 50, 75, 100, 150, 200};
+        for (int i = 0; i < n; i++) {
+            int now = voice_player_volume(ips[i]), sel = 4;
+            for (int k = 0; k < (int)std::size(steps); k++)
+                if (steps[k] == now) sel = k;
+            std::vector<std::string> names_k;
+            for (int st : steps) names_k.push_back(st ? std::to_string(st) + "%" : std::string(tr("Muted")));
+            uint32_t ip = ips[i];
+            add_choice(r, ("voice.player." + std::to_string(ip)).c_str(), names[i][0] ? names[i] : "?", sel, names_k,
+                       [ip](int v) { voice_set_player_volume(ip, steps[v]); }, nullptr);
+            r.back().help = tr("This player's voice, in this game only (until it closes).");
+        }
+    }
+}
+void solo_rows(std::vector<Row> &r, Config &c) {
+    add_bool(r, "hp.solo", "Solo balance", &c.hp.solo, ini("SoloBalance"));
+    r.back().help = tr("Match large monster HP to Village quests when hunting alone. Leave 1 Hunter at 1.0. Multiplayer is unchanged.");
+    if (c.hp.solo) {
+        number(r, "hp.solo.village", tr("Solo Village HP"), &c.hp.solo_village, lo("VillageHP"), hi("VillageHP"),
+               .05f, ini("VillageHP"));
+        r.back().help = tr("Target relative to Village HP. Hub quests use your game files to estimate it. A custom solo_balance.tsv sets Hub factors directly.");
+    }
+}
+void stagger_row(std::vector<Row> &r, Config &c) {
+    add_bool(r, "hp.stagger", "Scale flinch and part breaks", &c.hp.stagger, ini("ScaleStagger"));
+    r.back().help = tr("Flinch and part break (and tail cut) thresholds get the same multiplier as the HP, so a tougher monster doesn't flinch or break more often. In a hub the host's setting is used.");
+}
+#ifdef __APPLE__
+void icloud_row(std::vector<Row> &r) {
+    if (launcher_mode) return;
+    action(r, "icloud.history", tr("iCloud saves"), []() { ui_request_import(8); });
+    r.back().help = tr("Connect iCloud Drive or choose one of the last three saves to restore at the next start.");
+}
+#endif
 std::vector<Row> main_rows() {
     std::vector<Row> r;
     Config &c = s.draft;
     switch (s.page) {
     case 0:
+#ifdef MHXX_IPAD
+        ipad_display(r, c);
+#else
         add_choice(
             r, "display.mode", "Window mode", c.display_mode,
             {tr("Windowed"), tr("Fullscreen"), tr("Borderless")}, [](int v) { c.display_mode = v; }, ini("Mode"));
@@ -1247,6 +1548,7 @@ std::vector<Row> main_rows() {
             number(r, "render.width", "Width", &c.render_w, 320, 16384, 80, ini("RenderResolution"));
             number(r, "render.height", "Height", &c.render_h, 180, 16384, 45, ini("RenderResolution"));
         }
+#endif
         {  // Auto, the usual shapes by name ("21:9", not 2.33), or Custom: a number typed (width / height)
             static const struct { const char *name; float aspect; } shapes[] = {
                 {"16:9", 16.f / 9}, {"16:10", 16.f / 10}, {"21:9", 21.f / 9}, {"32:9", 32.f / 9}, {"4:3", 4.f / 3}};
@@ -1289,98 +1591,23 @@ std::vector<Row> main_rows() {
         r.back().help = tr("With the Korean patch: its Hangul drawn again, sharp, from the font Paperlogy (the MHGU Korean patch's). Takes effect at the next start.");
         break;
     case 1:
+#ifdef MHXX_IPAD
+        ipad_preset(r, c);
+#endif
         header(r, "audio.header", tr("Audio"));
         number(r, "volume", "Volume (%)", &c.volume, (int)lo("Volume"), (int)hi("Volume"), 1, ini("Volume"));
         add_bool(r, "mutebg", "Mute in background", &c.mute_in_background, ini("MuteInBackground"));
-        header(r, "voice.header", tr("Voice chat"));
-        add_choice(r, "voice.mode", "Voice chat", c.voice_mode, {tr("Off"), tr("Always"), tr("Push to talk")},
-                   [](int v) { c.voice_mode = v; }, ini("VoiceChat"));
-        if (c.voice_mode == 2) {
-            Row k;  // (chosen as the chat key is: KeyCapture, its bind -2)
-            k.id = "voice.key";
-            k.title = tr("Talk key");
-            keyed(k, ini("TalkKey"));
-            SDL_Scancode key = SDL_GetScancodeFromName(c.talk_key);
-            k.value = key != SDL_SCANCODE_UNKNOWN ? c.talk_key : tr("None");
-            if (const char *use = key != SDL_SCANCODE_UNKNOWN ? key_use((int)key, -2) : nullptr) {
-                k.value += std::string(" (") + tr("in use:") + " " + use + ")";
-                k.warn = true;
-            }
-            k.activate = []() { capture(-2, false); };
-            r.push_back(std::move(k));
-            add_choice(r, "voice.button", "Talk button", c.talk_button,
-                       {tr("None"), tr("Share / Capture"), tr("Paddle 1"), tr("Paddle 2"), tr("Paddle 3"), tr("Paddle 4"), tr("Touchpad"),
-                        tr("Back / View"), tr("Left stick click"), tr("Right stick click")},
-                       [](int v) { c.talk_button = v; }, ini("TalkButton"));
-        }
-        number(r, "voice.mic", "Mic volume (%)", &c.mic_volume, (int)lo("MicVolume"), (int)hi("MicVolume"), 5, ini("MicVolume"));
-        add_bool(r, "voice.noise", "Noise suppression", &c.noise_suppression, ini("NoiseSuppression"));
-        r.back().help = tr("Takes fans, keyboards and the room's noise out of your microphone before it is sent. Hear it with the microphone test.");
-        number(r, "voice.volume", "Voice volume (%)", &c.voice_volume, (int)lo("VoiceVolume"), (int)hi("VoiceVolume"), 5,
-               ini("VoiceVolume"));
-        {  // what the microphone hears, packed and unpacked as it will be sent, back at once; its level as a bar
-            Row t;
-            t.id = "voice.test";
-            t.title = tr("Mic test");
-            t.help = tr("Plays back what your microphone hears, as the other players will hear it, with its level. Confirm "
-                        "again to stop; closing the menu stops it too.");
-            if (voice_test_on()) {
-                voice_preview(c.mic_volume, c.voice_volume);
-                int bars = (int)(voice_mic_level() * 12.0f + 0.5f);
-                if (bars > 12) bars = 12;
-                t.value = std::string(tr("On")) + "  " + std::string(bars, '|') + std::string(12 - bars, '.');
-            } else {
-                t.value = *voice_error() ? tr(voice_error()) : tr("Off");
-                t.warn = *voice_error() != 0;
-            }
-            t.activate = []() { voice_test(!voice_test_on()); };
-            r.push_back(std::move(t));
-        }
-        {  // the other players now in the network: each one's volume here (or muted), until the game closes
-            uint32_t ips[8];
-            char names[8][33];
-            int n = ldn_players(ips, names, 8);
-            static const int steps[] = {0, 25, 50, 75, 100, 150, 200};
-            for (int i = 0; i < n; i++) {
-                int now = voice_player_volume(ips[i]), sel = 4;
-                for (int k = 0; k < (int)std::size(steps); k++)
-                    if (steps[k] == now) sel = k;
-                std::vector<std::string> names_k;
-                for (int st : steps) names_k.push_back(st ? std::to_string(st) + "%" : std::string(tr("Muted")));
-                uint32_t ip = ips[i];
-                add_choice(r, ("voice.player." + std::to_string(ip)).c_str(), names[i][0] ? names[i] : "?", sel, names_k,
-                           [ip](int v) { voice_set_player_volume(ip, steps[v]); }, nullptr);
-                r.back().help = tr("This player's voice, in this game only (until it closes).");
-            }
-        }
+        voice_rows(r);
         header(r, "graphics.header", tr("Graphics"));
-        add_bool(r, "show.fps", "FPS counter", &c.show_fps, ini("ShowFPS"));
-#if defined(__ANDROID__) || defined(__APPLE__)
-        add_choice(r, "show.battery", "Battery indicator", c.show_battery, {tr("Off"), tr("With FPS counter"), tr("By itself")},
-                   [](int v) { c.show_battery = v; }, ini("ShowBattery"));
-        r.back().help = tr("The battery's charge, in the FPS counter's box or in a box of its own (drag it like the FPS counter).");
+#ifndef MHXX_IPAD
+        counter_rows(r, c);
+        frame_limit(r, c);
 #endif
-        number(r, "fps", "Frame rate limit", &c.fps, (int)lo("FPS"), (int)hi("FPS"), 1, ini("FPS"));
-        {  // left / right: one frame per second more or less; Confirm: the common ones
-            static const int presets[] = {30, 60, 90, 120, 150, 240};
-            r.back().menu = true;
-            Row copy = r.back();
-            r.back().activate = [copy]() {
-                std::vector<std::string> names;
-                int now = -1;
-                for (int i = 0; i < (int)std::size(presets); i++) {
-                    names.push_back(std::to_string(presets[i]));
-                    if (presets[i] <= s.draft.fps)
-                        now = presets[i] == s.draft.fps ? i : -1 - i;  // (not one of them: start at the one below)
-                }
-                choices(copy, names, now, [](int v) { s.draft.fps = presets[v]; });
-                if (now < -1)
-                    focus("choice." + std::to_string(-1 - now));
-            };
-        }
         add_bool(r, "vsync", "VSync", &c.vsync, ini("VSync"));
+#ifndef MHXX_IPAD
         number(r, "bgfps", tr("Background FPS"), &c.background_fps, (int)lo("BackgroundFPS"), (int)hi("BackgroundFPS"), 10, ini("BackgroundFPS"));
         r.back().help = tr("The frame rate while another program is in front, so the graphics card is left for it. 0: the same as FPS.");
+#endif
         add_bool(r, "prewarm", "Shader prewarm", &c.shader_prewarm, ini("ShaderPrewarm"));
         add_choice(r, "msaa", "MSAA",
                    c.msaa == 8   ? 3
@@ -1445,27 +1672,59 @@ std::vector<Row> main_rows() {
         }
         break;
     case 2:
+#ifdef MHXX_IPAD
+        controller_row(r);
+        if (int layout = host_pad_layout(); (layout < 0 ? c.button_icons : layout) == 2) {
+            r.back().action = false;
+            r.back().value = "PlayStation";
+            r.back().help = tr("Choose a Switch button, then press the DualSense button to use for it. These assignments only affect gameplay.");
+        }
+#endif
         add_choice(r, "face", "Face buttons", c.face_buttons, {tr("Position"), tr("Label")},
                    [](int v) { c.face_buttons = v; }, ini("FaceButtons"));
         add_choice(r, "gamebuttons", "Game button prompts", c.game_buttons, {tr("Auto"), "Switch", "Xbox", "PlayStation", tr("Keyboard")},
                    [](int v) { c.game_buttons = v; }, ini("GameButtons"));
         r.back().help = tr("The buttons shown in the game's own prompts and HUD. Each shows the controller button it is pressed with (Controller buttons), or with Keyboard its key (Keybinds). Auto: as the controller connected, the keyboard without one.");
+#ifndef MHXX_IPAD
         add_bool(r, "background", "Background input", &c.background_input, ini("BackgroundInput"));
+#endif
         add_choice(r, "combo", "Combo input window", c.combo_window, {tr("Lenient"), tr("Strict")},
                    [](int v) { c.combo_window = v; }, ini("ComboInputWindow"));
+#ifdef MHXX_IPAD
+        add_bool(r, "menu.chord", "Controller shortcut for settings", &c.menu_chord, ini("MenuChord"));
+        r.back().help = tr("Press Create and Options together on DualSense, or Plus and Minus on a Switch controller. The top left corner always opens settings.");
+        ipad_section(r, "ipad.keyboard", "Keyboard and mouse", s.keyboard_expanded);
+        if (!s.keyboard_expanded) break;
+#endif
         number(r, "mouse", tr("Mouse sensitivity"), &c.mouse_sensitivity, lo("MouseSensitivity"), hi("MouseSensitivity"), .05f, ini("MouseSensitivity"));
         action(r, "keybinds", tr("Keybinds"), []() { push(View::Keybinds, "bind.0"); });
         r.back().help = tr("The keys and mouse buttons for the Switch controller's buttons, for moving and for the item bar, and the chat key.");
-        action(r, "padbinds", tr("Controller buttons"), []() { push(View::PadBinds, "pad.0"); });
-        r.back().help = tr("Which controller button presses each Switch button. Default keeps the usual one. To swap two buttons, set both. This menu itself always uses the usual buttons, so a wrong setting can be undone with the controller.");
+#ifndef MHXX_IPAD
+        controller_row(r);
         add_bool(r, "menu.chord", "Plus + Minus opens this menu", &c.menu_chord, ini("MenuChord"));
         r.back().help = tr("Pressing Plus and Minus together (Start + Back on a controller) opens this menu. Turn it off to keep that combination for the game or a cheat, for example when you play with a keyboard and mouse. F1 still opens the menu.");
+#endif
         break;
     case 3:
+#ifdef __APPLE__
+        header(r, "ldn.release", fmt("Multiplayer version   %s", ldn_version()));
+#endif
+#ifdef MHXX_IPAD
+        hub_consent_row(r, c);
+        hub_check(r);
+        r.back().help = tr("Check the server and matchmaking key in Advanced network settings.");
+        ipad_section(r, "ipad.network", "Advanced network settings", s.network_expanded);
+        r.back().help = tr("Host port, host search, hub server and matchmaking key.");
+        if (!s.network_expanded) break;
+#endif
         number(r, "port", "Host port (TCP / UDP)", &c.ldn_port, (int)lo("Port"), (int)hi("Port"), 1, ini("Port"));
         text(r, "hosts", "Search hosts", c.ldn_join, sizeof c.ldn_join, *c.ldn_join ? c.ldn_join : tr("LAN"), ini("Join"));
-        add_bool(r, "consent", "Hub server consent", &c.hub_consent, ini("HubConsent"));
-        r.back().help = tr("Agree to what the hub server keeps, to play over the internet. While you use it, its admin sees your hunter name and a port ID (a random code this port made), and keeps them for 3 days with the room and time, to act on reports (kick, ban). Your IP address is never stored or shown. Off: the hub server is never contacted; LAN and Search hosts still work.");
+#ifdef MHXX_IPAD
+        r.back().help = tr("On the same Wi-Fi, enter the host's local IP address if their hub is missing. Allow Local Network access, save, then search again.");
+#endif
+#ifndef MHXX_IPAD
+        hub_consent_row(r, c);
+#endif
         text(r, "server", "Hub server", c.ldn_server, sizeof c.ldn_server,
              !*c.ldn_server ? std::string(tr("Default")) + (*LDN_DEFAULT_SERVER ? " (" LDN_DEFAULT_SERVER ")" : "")
                             : c.ldn_server,
@@ -1475,10 +1734,12 @@ std::vector<Row> main_rows() {
 #else
         text(r, "key", "Matchmaking key", c.ldn_key, sizeof c.ldn_key, *c.ldn_key ? c.ldn_key : tr("Public"), ini("Key"));
 #endif
+#ifndef MHXX_IPAD
         hub_check(r);
         header(r, "discord.header", "Discord");
         add_bool(r, "discord", "Discord Rich Presence", &c.discord, ini("RichPresence"));
         add_bool(r, "discord.hunter", "Show hunter name and HR", &c.discord_hunter, ini("ShowHunter"));
+#endif
         break;
     case 4: {
         const char *per_quest =
@@ -1488,6 +1749,12 @@ std::vector<Row> main_rows() {
             header(r, "misc.none", tr("Nothing here yet: these features of the MHGU port are not in MHXX yet."));
             break;
         }
+#ifdef MHXX_IPAD
+        if (HPSCALE_PORTED) {
+            solo_rows(r, c);
+            stagger_row(r, c);
+        }
+#endif
         if (EMSYNC_PORTED || VILLAGEHUB_PORTED || URGENTCREDIT_PORTED) header(r, "hub.header", tr("Hub"));
         if (EMSYNC_PORTED) add_bool(r, "sync", "Sync small monsters", &c.sync_small_monsters, ini("SyncSmallMonsters"));
         if (VILLAGEHUB_PORTED) add_bool(r, "village", "Village quests in Hub", &c.village_in_hub, ini("VillageQuestsInHub"));
@@ -1505,15 +1772,10 @@ std::vector<Row> main_rows() {
         number(r, "hp.village", tr("Village quests in Hub, 4 hunters"), &c.hp.village, lo("HubHP"), hi("HubHP"), .05f,
                ini("HubHP"));
         r.back().help = tr("A Village quest's monster HP from the Hub: x1 alone, this with four hunters, evenly between (2.0: x1.33 with two, x1.67 with three). The hunter factors above multiply it again.");
-        add_bool(r, "hp.stagger", "Scale flinch and part breaks", &c.hp.stagger, ini("ScaleStagger"));
-        r.back().help = tr("Flinch and part break (and tail cut) thresholds get the same multiplier as the HP, so a tougher monster doesn't flinch or break more often. In a hub the host's setting is used.");
-        add_bool(r, "hp.solo", "Solo balance", &c.hp.solo, ini("SoloBalance"));
-        r.back().help = tr("Match large monster HP to Village quests when hunting alone. Leave 1 Hunter at 1.0. Multiplayer is unchanged.");
-        if (c.hp.solo) {
-            number(r, "hp.solo.village", tr("Solo Village HP"), &c.hp.solo_village, lo("VillageHP"), hi("VillageHP"),
-                   .05f, ini("VillageHP"));
-            r.back().help = tr("Target relative to Village HP. Hub quests use your game files to estimate it. A custom solo_balance.tsv sets Hub factors directly.");
-        }
+#ifndef MHXX_IPAD
+        stagger_row(r, c);
+        solo_rows(r, c);
+#endif
         action(r, "hp.advanced", tr("Per-quest overrides"), []() { s.advanced = !s.advanced; });
         r.back().help = per_quest;
         if (s.advanced) {
@@ -1578,12 +1840,19 @@ std::vector<Row> main_rows() {
         cheat_rows(r);
         break;
     case APP_PAGE:
+#ifdef MHXX_IPAD
+        header(r, "save.header", tr("Save data"));
+        icloud_row(r);
+        r.back().action = false;
+        r.back().value = tr("Link or restore");
+#endif
         header(r, "look.header", tr("Appearance"));
         add_choice(r, "language", "Language", c.language, {"English", "Español", "한국어"},
                    [](int v) { c.language = v; }, ini("Language"));
         add_choice(r, "theme", "Menu theme", c.menu_theme, {tr("Gold"), tr("Blue"), tr("Hunter"), tr("Double Cross")},
                    [](int v) { c.menu_theme = v; }, ini("Theme"));
         number(r, "scale", "Interface scale (%)", &c.menu_scale, (int)lo("MenuScale"), (int)hi("MenuScale"), 10, ini("MenuScale"));
+#ifndef MHXX_IPAD
         action(r, "detach", tr(s.floating ? "Attach menu" : "Detach menu"),
                []() {
                    s.floating = !s.floating;
@@ -1600,25 +1869,36 @@ std::vector<Row> main_rows() {
                 s.move_start = s.move_position = w->Pos;
                 push(View::Move, "move.accept");
             });
+#endif
         header(r, "menu.controls.header", tr("Menu controls"));
         add_choice(r, "menu.confirm", "Confirm button (recomp)", c.menu_confirm,
                    {tr("Original"), tr("Bottom button"), tr("Right button")},
                    [](int v) { s.draft.menu_confirm = v; }, ini("MenuConfirm"));
         add_choice(r, "icons", "Button icons", c.button_icons, {"Xbox", "Switch", "PlayStation"},
                    [](int v) { c.button_icons = v; }, ini("ButtonIcons"));
+#ifdef MHXX_IPAD
+        add_bool(r, "ipad.cheats", "Show Cheats tab", &c.show_cheats_tab, ini("ShowCheatsTab"));
+        r.back().help = tr("Hiding this tab leaves active cheats and their files unchanged. Turn it back on here.");
+#elif defined(__APPLE__)
+        icloud_row(r);
+#endif
         header(r, "general.header", tr("General"));
+#ifndef MHXX_IPAD
         add_bool(r, "confirm.exit", "Confirm exit", &c.confirm_exit, ini("ConfirmExit"));
         add_bool(r, "title.back.exit", "B on the title menu asks to quit", &c.title_back_exit, ini("TitleBackExit"));
+#endif
         add_bool(r, "quest.skip", "R3 after a quest returns at once", &c.quest_skip, ini("QuestClearSkip"));
         r.back().help = tr("When a quest is over, the right stick's click (keyboard: Alt) skips the wait and the closing screens and goes to the results.");
         add_bool(r, "quest.skip.online", "R3 skip in multiplayer (all must press)", &c.quest_skip_online, ini("QuestClearSkipOnline"));
         r.back().help = tr("With other players: everyone returns at once when all the hunters in the quest have pressed R3. Until then the wait goes on as usual. Everyone needs this on.");
+#ifndef MHXX_IPAD
         add_choice(r, "updates", "Updates", c.updates, {tr("Ask"), tr("Auto"), tr("Off")},
                    [](int v) { c.updates = v; }, ini("Updates"));
         add_bool(r, "update.notice", "Update notice in game", &c.update_notice, ini("UpdateNotice"));
         r.back().help = tr("A small note at the bottom left while you play when a new version is out. Update from the launcher.");
+#endif
         add_bool(r, "bonus", "Bonus content", &c.bonus_content, ini("BonusContent"));
-#ifndef __ANDROID__  // (Android: its own tab's Save folder)
+#if !defined(__ANDROID__) && !defined(MHXX_IPAD)
         header(r, "save.header", tr("Save data"));
         text(r, "save.location", "Save folder", c.save_location, sizeof c.save_location,
              *c.save_location ? c.save_location : tr("Default folder"), ini("SaveLocation"));
@@ -1668,6 +1948,7 @@ std::vector<Row> main_rows() {
 #endif
     }
     spacer(r, "actions.gap");  // (Save and Reset this tab, and on Menu Options Restart and Exit game, apart)
+#ifndef MHXX_IPAD
     if (s.page == APP_PAGE) {
 #ifndef __ANDROID__  // (Android can't start the app again from itself: close it and open it again)
         action(r, "restart", tr("Restart"), []() { push(View::Restart, "dialog.cancel"); });
@@ -1683,6 +1964,7 @@ std::vector<Row> main_rows() {
         });
     }
     action(r, "save", tr("Save"), []() { s.command = Command::Save; }, dirty());
+#endif
     action(r, "reset", tr("Reset this tab"), []() { push(View::Reset, "dialog.cancel"); });
     if (launcher_mode) {  // (only the rows that take effect at the next start; on Mods all of them; their headers)
         std::vector<Row> kept;
@@ -1743,11 +2025,21 @@ bool save() {
 const std::vector<int> &shown_pages() {
     static std::vector<int> pages;
     static bool launcher_pages = false;
+#ifdef MHXX_IPAD
+    static bool show_cheats = true;
+    if (show_cheats != bool(s.draft.show_cheats_tab)) {
+        show_cheats = s.draft.show_cheats_tab;
+        pages.clear();
+    }
+#endif
     if (!pages.empty() && launcher_pages == launcher_mode) return pages;
     pages.clear();
     launcher_pages = launcher_mode;
     int was = s.page;
     for (int p = 0; p < PAGES; p++) {
+#ifdef MHXX_IPAD
+        if (p == CHEATS_PAGE && !show_cheats) continue;
+#endif
         if (!launcher_mode) { pages.push_back(p); continue; }
         if (p == CHEATS_PAGE) continue;
         s.page = p;
@@ -2031,6 +2323,13 @@ void own_focus(ImGuiWindow *w, ImGuiID id, const ImRect &rect) {
     }
     if (s.focus_scroll_frames > 0) {
         --s.focus_scroll_frames;
+#ifdef MHXX_IPAD
+        // Don't scroll the live size above the first row out of view during auto-sizing.
+        if (s.view == View::Main && s.focus == "fps") {
+            ImGui::SetScrollY(w, 0);
+            return;
+        }
+#endif
         if (s.guide_height) {
             float top = w->ClipRect.Min.y, bottom = w->ClipRect.Max.y;
             float delta = rect.Min.y < top ? rect.Min.y - top : rect.Max.y > bottom ? rect.Max.y - bottom : 0;
@@ -2040,6 +2339,73 @@ void own_focus(ImGuiWindow *w, ImGuiID id, const ImRect &rect) {
             ImGui::ScrollToRect(w, rect, ImGuiScrollFlags_KeepVisibleEdgeY);
     }
 }
+#ifdef MHXX_IPAD
+// Fixed controls use the main window's clip rect but don't extend its scrolling body.
+void ipad_footer(ImGuiWindow *w, float top, float height, bool *open) {
+    const Theme &t = theme();
+    const float pad = ImGui::GetStyle().WindowPadding.x;
+    float left = w->InnerRect.Min.x + pad, right = w->InnerRect.Max.x - pad;
+    float width = (right - left) * .22f;
+    auto *draw = w->DrawList;
+    draw->AddRectFilled(ImVec2(w->InnerRect.Min.x, top), ImVec2(w->InnerRect.Max.x, top + height), t.panel);
+    auto caption = [&](const ImRect &rect, const char *label, ImU32 ink) {
+        if (!*label) return;
+        float font = ImGui::GetFontSize();
+        float scale = std::min(1.f, (rect.GetWidth() - font * .6f) / ImGui::CalcTextSize(label).x);
+        float size = font * scale;
+        ImVec2 p = rect.GetCenter();
+        p.x -= ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, label).x * .5f;
+        p.y -= size * .5f;
+        draw->AddText(ImGui::GetFont(), size, p, ink, label);
+    };
+    auto button = [&](const char *id, const char *label, float x, bool primary, bool enabled) {
+        ImRect rect(x, top, x + width, top + height);
+        ImGuiID item = w->GetID(id);
+        bool hovered = false, held = false;
+        bool hit = enabled && ImGui::ItemAdd(rect, item, nullptr, ImGuiItemFlags_NoNav) &&
+                   ImGui::ButtonBehavior(rect, item, &hovered, &held, ImGuiButtonFlags_NoNavFocus);
+        bool filled = primary && enabled;
+        draw->AddRectFilled(rect.Min, rect.Max, filled ? t.accent : held ? t.row_focus : t.row_hover, t.rounding);
+        draw->AddRect(rect.Min, rect.Max, enabled ? t.accent : t.divider, t.rounding);
+        caption(rect, label, !enabled ? t.text_off : filled ? t.panel | IM_COL32_A_MASK : t.text);
+        return hit;
+    };
+    bool changed = dirty();
+    bool restart = config_restart_required(&s.draft) || mods_restart() || mods_dirty();
+    const char *status = !s.error.empty() ? tr("Save failed")
+                       : s.saved_notice ? tr(restart ? "Saved - restart pending" : "Saved")
+                       : restart ? tr("* Restart required") : changed ? tr("Unsaved changes") : "";
+    caption(ImRect(left + width, top, right - width, top + height), status, s.error.empty() ? t.accent_bright : t.warn);
+    if (button("ipad.close", tr("Close"), left, false, !s.dropdown.open))
+        ask_back(open);
+    if (button("ipad.save", tr("Save settings"), right - width, true, changed && !s.dropdown.open))
+        save();
+}
+
+// One navigation target for the controller. The two touch shortcuts change the
+// same draft as the full list opened by Confirm or by tapping the row label.
+bool ipad_frame_buttons(const ImRect &rect, bool clicked) {
+    const Theme &t = theme();
+    auto *draw = ImGui::GetWindowDrawList();
+    float font = ImGui::GetFontSize(), width = rect.GetWidth() * .16f;
+    float x = rect.Max.x - 2 * width - font * 1.6f;
+    for (int fps : {30, 60}) {
+        ImRect box(x, rect.Min.y, x + width, rect.Max.y);
+        bool on = s.draft.fps == fps;
+        ImVec2 a(x + font * .12f, rect.Min.y + font * .17f), b(box.Max.x - font * .12f, rect.Max.y - font * .17f);
+        draw->AddRectFilled(a, b, on ? t.accent_bright : t.popup, t.rounding);
+        ImGui::PushStyleColor(ImGuiCol_Text, on ? t.panel | IM_COL32_A_MASK : t.text);
+        ImGui::RenderTextClipped(a, b, fps == 30 ? "30" : "60", nullptr, nullptr, ImVec2(.5f, .5f));
+        ImGui::PopStyleColor();
+        if (clicked && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && box.Contains(ImGui::GetIO().MousePos)) {
+            s.draft.fps = fps;
+            clicked = false;
+        }
+        x += width;
+    }
+    return clicked;
+}
+#endif
 // list: a dropdown's choices; else the view's rows (while a dropdown is open they keep its row marked, the focus being
 // in the dropdown)
 void draw_rows(std::vector<Row> &rows, bool list = false) {
@@ -2073,7 +2439,7 @@ void draw_rows(std::vector<Row> &rows, bool list = false) {
         ImVec2 p = ImGui::GetCursorScreenPos();
         float wrap = std::max(font, rw * (r.action ? 1.f : .58f) - font);
         ImVec2 label = ImGui::CalcTextSize(r.title.c_str(), nullptr, false, wrap);
-        float h = grid ? font * 2 : std::max(font * 2.1f, label.y + font * .8f);
+        float h = grid ? font * 2 : std::max(row_height(font), label.y + font * .8f);
         ImGui::PushID(r.id.c_str());
         ImGuiID id = w->GetID("row");
         ImRect rect(p, ImVec2(p.x + rw, p.y + h));
@@ -2122,9 +2488,21 @@ void draw_rows(std::vector<Row> &rows, bool list = false) {
             ImGui::RenderArrow(w->DrawList, ImVec2(p.x + rw - font * .5f - font * .7f, p.y + (h - font) * .5f), ink,
                                s.dropdown.open && s.dropdown.row == r.id ? ImGuiDir_Up : ImGuiDir_Down, .7f);
         }
+#ifdef MHXX_IPAD
+        if (r.id == "fps") {
+            clicked = ipad_frame_buttons(rect, clicked);
+            if (s.draft.fps != 30 && s.draft.fps != 60)
+                w->DrawList->AddText(ImVec2(p.x + rw * .5f, p.y + (h - font) * .5f), ink, r.value.c_str());
+        } else
+#endif
         if (!r.value.empty()) {
             std::string value = r.value + (r.cold ? " *" : "");
             float available = rw * .38f - font - arrow;
+#ifdef MHXX_IPAD
+            // Short labels leave room for translated preset names at large text sizes.
+            if (!r.action)
+                available = std::max(available, rw - label.x - 2 * font - arrow);
+#endif
             if (ImGui::CalcTextSize(value.c_str()).x > available) {
                 do {
                     size_t n = value.size() - 1;
@@ -2159,7 +2537,7 @@ void draw_dropdown(std::vector<Row> &options, float scale, float base) {
         longest = std::max(longest, ImGui::CalcTextSize(o.title.c_str()).x * scale);
     const ImRect &a = s.dropdown.anchor;
     float w = std::clamp(longest + font * 2 + style.WindowPadding.x * 2, a.GetWidth() * .4f, a.GetWidth());
-    float h = options.size() * (font * 2.1f + style.ItemSpacing.y) - style.ItemSpacing.y + style.WindowPadding.y * 2;
+    float h = options.size() * (row_height(font) + style.ItemSpacing.y) - style.ItemSpacing.y + style.WindowPadding.y * 2;
     float below = vp->WorkPos.y + vp->WorkSize.y - a.Max.y, above = a.Min.y - vp->WorkPos.y;
     bool up = h > below && above > below;
     h = std::min(h, up ? above : below);
@@ -2217,6 +2595,7 @@ void draw_frame(ImGuiWindow *w, const Theme &look) {
     }
     w->DrawList->PopClipRect();
 }
+#ifndef MHXX_IPAD
 // The corner grip that sizes the menu (mouse_drag): three short lines across the bottom right corner
 float grip_size() { return ImGui::GetFontSize() * 1.3f; }
 void draw_grip(ImGuiWindow *w, const Theme &look) {
@@ -2275,6 +2654,7 @@ void mouse_drag(ImGuiViewport *vp, float width) {
     }
     s.position_override = true;
 }
+#endif
 } // namespace
 void settings_panel_request_close() { request_exit.store(true); }
 void settings_panel_request_back() { request_back.store(true); }
@@ -2311,7 +2691,11 @@ bool settings_panel_wheel(int notches) {
 }
 // Ownership has to precede NewFrame: native cancel/windowing runs there.
 void settings_panel_before_frame(bool open) {
-    if (!open && voice_test_on()) voice_test(false);  // (the mic test: only while the menu shows it)
+    bool show_test = open;
+#ifdef MHXX_IPAD
+    show_test = open && s.page == 1 && s.voice_expanded;
+#endif
+    if (!show_test && voice_test_on()) voice_test(false);
     if (!open && !request_exit.load())
         return;
     const ImGuiKey keys[] = {ImGuiKey_GamepadFaceRight,
@@ -2354,6 +2738,12 @@ void settings_panel(bool *open) {
     }
     if (!s.editing) {
         s.draft = s.saved = config_editable();
+#ifdef MHXX_IPAD
+        s.render_custom = false;
+        s.keyboard_expanded = s.network_expanded = s.voice_expanded = false;
+        if (!s.draft.show_cheats_tab && s.page == CHEATS_PAGE)
+            s.page = APP_PAGE;
+#endif
         s.editing = true;
         s.view = View::Main;
         s.origins.clear();
@@ -2379,7 +2769,14 @@ void settings_panel(bool *open) {
     float scale = s.draft.menu_scale / 100.f;
     float base = ImGui::GetFontSize();
     float margin = std::min(16.f, vp->WorkSize.x * .025f);
+#ifdef MHXX_IPAD
+    // Leave the corner gestures and the home indicator outside the touch controls.
+    margin = vp->WorkSize.y * .03f;
+    scale *= 1.2f;
+    float width = vp->WorkSize.x * .82f;
+#else
     float width = std::min(vp->WorkSize.x - 2 * margin, base * scale * 56);
+#endif
     bool sized = s.custom_size.x > 0;
     if (launcher_mode) {  // (the launcher's area: always)
         s.custom_size = launcher_area.GetSize();
@@ -2398,7 +2795,9 @@ void settings_panel(bool *open) {
     } else {
         ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0), ImVec2(width, vp->WorkSize.y - 2 * margin));
     }
+#ifndef MHXX_IPAD
     mouse_drag(vp, width);
+#endif
     if (s.view == View::Move) {
         float x =
             (direction(ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight) ? 1 : 0) -
@@ -2440,8 +2839,18 @@ void settings_panel(bool *open) {
     }
     if (request_back.exchange(false) || pressed(ImGuiKey_GamepadFaceRight) || pressed(ImGuiKey_Escape))
         ask_back(open);
-    if (s.dropdown.open && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !s.dropdown.hovered)
-        close_dropdown();  // (a click elsewhere: on a row, it acts as it does with no dropdown open)
+#ifdef MHXX_IPAD
+    // The pointer can jump straight to a choice on the first frame of a tap.
+    if (s.dropdown.open)
+        s.dropdown.hovered = ImGui::GetCurrentContext()->HoveredWindow == ImGui::FindWindowByName("Settings##dropdown");
+#endif
+    if (s.dropdown.open && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !s.dropdown.hovered) {
+#ifdef MHXX_IPAD
+        // A tap outside dismisses the list without activating the row under it.
+        ImGui::SetKeyOwner(ImGuiKey_MouseLeft, ImGui::GetID("ipad.dismiss"), ImGuiInputFlags_LockUntilRelease);
+#endif
+        close_dropdown();
+    }
     bool pinned_guides = s.view == View::Main;
     bool clipped_body = false;
     auto *window = ImGui::GetCurrentWindow();
@@ -2484,6 +2893,9 @@ void settings_panel(bool *open) {
         int columns = tabs_width / fw < 50 ? std::min(4, nshown) : nshown;
         float tabw = (tabs_width - ImGui::GetStyle().ItemSpacing.x * (columns - 1)) / columns;
         float tabh = fw * (columns == nshown ? 2.7f : 2.1f);
+#ifdef MHXX_IPAD
+        tabh = std::max(tabh, row_height(fw));
+#endif
         int lines = (nshown + columns - 1) / columns;
         float header_height = tabh * lines + ImGui::GetStyle().ItemSpacing.y * (lines - 1);
         auto *header = ImGui::GetWindowDrawList();
@@ -2662,8 +3074,11 @@ void settings_panel(bool *open) {
     if (s.command != Command::None) {
         auto cmd = s.command;
         s.command = Command::None;
-        if (cmd == Command::Save && save())
+        if (cmd == Command::Save && save()) {
+#ifndef MHXX_IPAD
             focus("reset");
+#endif
+        }
     }
     if (!equal(before, s.draft) && dirty())
         s.saved_notice = false;
@@ -2686,8 +3101,11 @@ void settings_panel(bool *open) {
         ImGui::PushStyleColor(ImGuiCol_Text, vec(look.warn));
         ImGui::TextWrapped("%s", s.error.c_str());
         ImGui::PopStyleColor();
-    } else if (s.saved_notice)
+    }
+#ifndef MHXX_IPAD
+    else if (s.saved_notice)
         ImGui::TextUnformatted(tr((config_restart_required(&s.draft) || mods_restart()) ? "Saved - restart pending" : "Saved"));
+#endif
     if (s.view == View::Main) {
         if (s.page == 1 && (s.draft.fsr || g_config.fsr))
             ImGui::TextWrapped("%s", tr("FSR overrides MSAA and FXAA while active."));
@@ -2722,12 +3140,19 @@ void settings_panel(bool *open) {
                           look.text_dim, help.c_str(), nullptr, help_wrap);
         }
     }
-    if (pinned_guides && s.view == View::Main)
+    if (pinned_guides && s.view == View::Main) {
+#ifdef MHXX_IPAD
+        ipad_footer(window, guide_top, guides.height, open);
+#else
         draw_guides(window, guides, guide_top);
+#endif
+    }
     if (s.view != View::Main)
         s.header_bottom = ImGui::GetStyle().WindowPadding.y + ImGui::GetFontSize() * 1.5f;
     draw_frame(window, look);
+#ifndef MHXX_IPAD
     draw_grip(window, look);
+#endif
     ImGui::End();
     if (s.dropdown.open && s.dropdown.anchored && !options.empty())
         draw_dropdown(options, scale, base);

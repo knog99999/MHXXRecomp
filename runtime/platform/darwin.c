@@ -33,6 +33,10 @@
 
 #include "../game/game.h"
 #include "../platform.h"
+#ifdef MHXX_IPAD
+#include <SDL3/SDL.h>
+uintptr_t g_guest_base;
+#endif
 
 // ---- guest address space
 static uint64_t g_lo, g_hi;
@@ -72,7 +76,12 @@ static void fault_handler(int sig, siginfo_t *si, void *uc);
 bool plat_reserve_guest(uint64_t base, uint64_t size) {
     void *p = mmap((void *)(uintptr_t)base, size, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
     if (p == MAP_FAILED) return false;
+#ifdef MHXX_IPAD
+    // No fixed-address reservation on iPadOS. Commit only inside the range we own.
+    base = g_guest_base = (uintptr_t)p;
+#else
     if (p != (void *)(uintptr_t)base) { munmap(p, size); return false; }  // (the hint was taken: not ours to use)
+#endif
     g_lo = base;
     g_hi = base + size;
     struct sigaction sa = {0};
@@ -154,8 +163,12 @@ void plat_sleep_until_ns(uint64_t t) {
         uint64_t now = plat_now_ns();
         if (now >= t) return;
         uint64_t left = t - now;
+#ifndef MHXX_IPAD
+        // macOS uses a short active tail. On iPad let the timer wait all the
+        // way to the deadline, even for sub-millisecond audio and frame waits.
         if (left < 200000) { sched_yield(); continue; }  // (the last bit: spinning beats a syscall)
         left -= 100000;  // (wake a little early, the loop spins the rest)
+#endif
         int kq = thread_kqueue();
         if (kq >= 0) {
             struct kevent ev;
@@ -175,6 +188,7 @@ void plat_init(void) {
     // send() on a dropped Local Play connection gives EPIPE here instead of killing the process: Windows reports
     // WSAEPIPE to the caller, which is what nn::socket expects.
     signal(SIGPIPE, SIG_IGN);
+#ifndef MHXX_IPAD
     // An app bundle carries its own MoltenVK (tools/make_app.py): the Vulkan loader takes that one only, not also one
     // installed on the system. Set before SDL makes the window: the loader reads its drivers on the first query.
     // An explicit setting in the environment wins.
@@ -189,6 +203,7 @@ void plat_init(void) {
         static const char brew_icd[] = "/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json";
         if (access(brew_icd, R_OK) == 0) setenv("VK_ADD_DRIVER_FILES", brew_icd, 0);
     }
+#endif
 }
 
 _Noreturn void plat_hard_exit(int code) {
@@ -242,6 +257,7 @@ bool plat_exe_path(char *buf, size_t size) {
 // stderr (Finder, `open`) the log goes to log.txt and plat_fatal_notice then points the player at it.
 static bool g_own_log;
 
+#ifndef MHXX_IPAD
 // Inside an app bundle (<name>.app/Contents/MacOS/<exe>, tools/make_app.py)? The game files are in the bundle
 // (Contents/MacOS/data -> ../Resources/data), or for a release app in the player's folder (its data/, runtime/main.c),
 // and everything the game writes goes to the player's folder: an app's bundle is sealed by its signature, and a
@@ -250,8 +266,10 @@ bool plat_in_app_bundle(void) {
     char exe[PATH_MAX];
     return plat_exe_path(exe, sizeof exe) && strstr(exe, ".app/Contents/MacOS/") != NULL;
 }
+#endif
 
 void plat_standalone(void) {
+#ifndef MHXX_IPAD
     char exe[PATH_MAX], user[PATH_MAX];
     if (!getenv("MHGU_HOME") && plat_in_app_bundle() && plat_user_dir(user, sizeof user)) setenv("MHGU_HOME", user, 1);
     const char *home = getenv("MHGU_HOME");
@@ -262,6 +280,7 @@ void plat_standalone(void) {
         char *s = strrchr(exe, '/');
         if (s) { *s = 0; if (chdir(exe) != 0) { /* the folder we are in will do */ } }
     }
+#endif
     if (!isatty(STDERR_FILENO)) {
         if (freopen("log.txt", "w", stderr)) { setvbuf(stderr, NULL, _IONBF, 0); g_own_log = true; }
     }
@@ -280,6 +299,7 @@ static bool mkdir_p(const char *path) {
 }
 
 // ~/Library/Application Support/<PORT_DIR> (the folder the Windows build keeps under %APPDATA%, same layout).
+#ifndef MHXX_IPAD
 bool plat_user_dir(char *buf, size_t size) {
     const char *home = getenv("HOME");
     if (!home || !*home) return false;
@@ -292,6 +312,7 @@ bool plat_user_dir(char *buf, size_t size) {
     return true;
 }
 
+#endif
 // [Application] SaveLocation: the folder the player named, created if missing (UTF-8 paths open as they are here).
 // A path typed or pasted as a shell would take it: surrounding quotes, a leading ~/, and backslash escapes
 // ("Mobile\ Documents", "com\~apple\~CloudDocs", what Terminal pastes) all mean a folder the way it is on disk.
@@ -361,6 +382,9 @@ int plat_count_files(const char *dir) { return count_files(dir, 0); }
 
 void plat_error_box(const char *msg) {
     fprintf(stderr, "\n*** %s\n", msg);
+#ifdef MHXX_IPAD
+    if (SDL_IsMainThread()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PORT_NAME, msg, NULL);
+#else
     // Best effort, through osascript: unlike an AppKit alert it works from any thread. Children are reaped by
     // SIG_IGN, so the game is not held up while the alert is open.
     static bool reaps;
@@ -378,6 +402,7 @@ void plat_error_box(const char *msg) {
     char *argv[] = {(char *)"osascript", (char *)"-e", script, NULL};
     pid_t pid;
     posix_spawnp(&pid, argv[0], NULL, NULL, argv, environ);  // (detached: nobody waits for the box to close)
+#endif
 }
 
 void plat_fatal_notice(void) {

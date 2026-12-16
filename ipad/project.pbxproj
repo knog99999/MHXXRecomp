@@ -1,0 +1,100 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        A00000000000000000000001 = {
+            isa = PBXProject;
+            attributes = { LastUpgradeCheck = 2700; };
+            buildConfigurationList = A00000000000000000000002;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = ko;
+            knownRegions = (ko, en, Base);
+            mainGroup = A00000000000000000000003;
+            productRefGroup = A00000000000000000000004;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (A00000000000000000000005,);
+        };
+        A00000000000000000000002 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (A00000000000000000000006,);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Debug;
+        };
+        A00000000000000000000003 = {
+            isa = PBXGroup;
+            children = (A00000000000000000000004,);
+            sourceTree = "<group>";
+        };
+        A00000000000000000000004 = {
+            isa = PBXGroup;
+            children = (A00000000000000000000007,);
+            name = Products;
+            sourceTree = "<group>";
+        };
+        A00000000000000000000005 = {
+            isa = PBXNativeTarget;
+            name = MHXXRecomp;
+            productName = MHXXRecomp;
+            productReference = A00000000000000000000007;
+            productType = "com.apple.product-type.application";
+            buildConfigurationList = A00000000000000000000008;
+            buildPhases = (A00000000000000000000009,);
+            buildRules = ();
+            dependencies = ();
+        };
+        A00000000000000000000006 = {
+            isa = XCBuildConfiguration;
+            name = Debug;
+            buildSettings = {
+                ARCHS = arm64;
+                ALWAYS_SEARCH_USER_PATHS = NO;
+                SDKROOT = iphoneos;
+                SUPPORTED_PLATFORMS = iphoneos;
+                IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+                TARGETED_DEVICE_FAMILY = 2;
+                SUPPORTS_MACCATALYST = NO;
+                ENABLE_USER_SCRIPT_SANDBOXING = YES;
+            };
+        };
+        A00000000000000000000007 = {
+            isa = PBXFileReference;
+            explicitFileType = wrapper.application;
+            path = MHXXRecomp.app;
+            sourceTree = BUILT_PRODUCTS_DIR;
+        };
+        A00000000000000000000008 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (A0000000000000000000000A,);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Debug;
+        };
+        A00000000000000000000009 = {
+            isa = PBXShellScriptBuildPhase;
+            name = "Copy local iPad build";
+            buildActionMask = 2147483647;
+            files = ();
+            inputPaths = ("$(SRCROOT)/MHXXRecomp", "$(SRCROOT)/../extras/icon/mhgurecomp-128.png");
+            outputPaths = ("$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)", "$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/AppIcon.png");
+            runOnlyForDeploymentPostprocessing = 0;
+            shellPath = /bin/sh;
+            shellScript = "set -eu\n/bin/cp -X \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_0\"\n/bin/cp -X \"$SCRIPT_INPUT_FILE_1\" \"$SCRIPT_OUTPUT_FILE_1\"\n";
+        };
+        A0000000000000000000000A = {
+            isa = XCBuildConfiguration;
+            name = Debug;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                CODE_SIGN_ENTITLEMENTS = ../ipad/Entitlements.plist;
+                DEVELOPMENT_TEAM = "";
+                ENABLE_DEBUG_DYLIB = NO;
+                INFOPLIST_FILE = ../ipad/Info.plist;
+                PRODUCT_BUNDLE_IDENTIFIER = io.github.knog99999.mhxxrecomp.ipad;
+                PRODUCT_NAME = MHXXRecomp;
+            };
+        };
+    };
+    rootObject = A00000000000000000000001;
+}
