@@ -1,5 +1,8 @@
 // Controller navigation exercised against the real ImGui frame loop.
 #include "settings_panel.h"
+#ifdef MHXX_IPAD
+#include "settings_locale.h"
+#endif
 #include "config.h"
 #include "app_actions.h"
 #include "overlay.h"
@@ -146,6 +149,10 @@ static void tap(float x, float y) {
     idle(5);
 }
 static void ipad_panel() {
+    const auto *translated = settings_mod_ko("FreeGathering");
+    assert(translated && !strcmp(translated->label, "도구 없이 채집"));
+    assert(settings_mod_ko("_FreeGathering") == translated);
+    assert(!settings_mod_ko("FreeGatheringExtra"));
     auto &io = ImGui::GetIO();
     io.DisplaySize = ImVec2(2360, 1640);
     ImGui::GetStyle().ScaleAllSizes(io.DisplaySize.y / 720.f);
@@ -213,6 +220,50 @@ static void ipad_panel() {
     footer(.89f);
     assert(config_show_battery() == BATTERY_ALONE && !config_show_fps());
     tab();
+    selected("ipad.preset");
+    confirm();
+    selected("choice.1");
+    press(ImGuiKey_Home);
+    confirm();
+    assert(settings_panel_dirty() && config_live_fps() == 60);
+    footer(.89f);
+    saved = config_editable();
+    assert(config_live_fps() == 30 && saved.render_w == 1280 && saved.render_h == 800 && saved.anisotropy == 1);
+    assert(g_config.render_w == 1640 && config_restart_required(&saved));
+    confirm();
+    selected("choice.0");
+    down(2);
+    confirm();
+    footer(.89f);
+    saved = config_editable();
+    assert(saved.fps == 60 && saved.render_w == 1920 && saved.render_h == 1200 && saved.anisotropy == 3);
+    assert(saved.msaa == 1 && saved.fxaa && saved.fxaa_mode == FXAA_ORIGINAL && !saved.fsr);
+    assert(saved.texture_pack == g_config.texture_pack && saved.show_battery == BATTERY_ALONE);
+    confirm();
+    selected("choice.2");
+    press(ImGuiKey_GamepadDpadUp);
+    confirm();
+    footer(.89f);
+    saved = config_editable();
+    assert(saved.fps == 60 && !saved.render_w && !saved.render_h && saved.anisotropy == 2);
+    assert(!config_restart_required(&saved));
+    // A custom antialiasing choice survives tab changes. Picking a preset
+    // explicitly restores all the preset fields while preserving unrelated fields.
+    down_to("fsr");
+    confirm();
+    press(ImGuiKey_GamepadFaceUp);
+    assert(config_editable().fsr);
+    tab();
+    press(ImGuiKey_GamepadL1);
+    selected("ipad.preset");
+    assert(config_editable().fsr && !settings_panel_dirty());
+    confirm();
+    selected("choice.0");
+    down();
+    confirm();
+    press(ImGuiKey_GamepadFaceUp);
+    assert(!config_editable().fsr && !settings_panel_dirty());
+    down();
     selected("volume");
     down(2);
     selected("vsync");
@@ -233,6 +284,71 @@ static void ipad_panel() {
     selected("fps");
     assert(w->Scroll.y == 0);
     footer(.11f);
+    assert(!opened);
+    opened = true;
+    idle(5);
+    tab();
+    tab();
+    selected("padbinds");
+    confirm();
+    selected("pad.0");
+    back();
+    down_to("ipad.keyboard");
+    confirm();
+    down();
+    selected("mouse");
+    down();
+    selected("keybinds");
+    tab();
+    selected("consent");
+    down_to("ipad.network");
+    confirm();
+    down_to("port");
+    down_to("key");
+    assert(!settings_panel_dirty());
+    tab();
+    selected("hp.solo");
+    down_to("hp.stagger");
+    tab();
+    selected("mod.Aaa");
+    tab();
+    selected("cheats.add");
+    tab();
+    selected("icloud.history");
+    confirm();
+    assert(import_requested == 8);
+    down_to("ipad.cheats");
+    confirm();
+    assert(settings_panel_dirty());
+    press(ImGuiKey_GamepadFaceUp);
+    assert(!settings_panel_dirty() && cheats_on(1));
+    assert(!config_editable().show_cheats_tab);
+    {
+        std::ifstream ini(std::getenv("MHGU_CONFIG"));
+        std::string contents((std::istreambuf_iterator<char>(ini)), std::istreambuf_iterator<char>());
+        assert(contents.find("ShowCheatsTab = Off") != std::string::npos);
+    }
+    press(ImGuiKey_GamepadL1);
+    selected("mod.Aaa");
+    tab();
+    selected("icloud.history");
+    down_to("ipad.cheats");
+    confirm();
+    press(ImGuiKey_GamepadL1);
+    selected("cheats.add");
+    back();
+    down_to("dialog.discard");
+    confirm();
+    assert(!opened);
+    opened = true;
+    idle(6);
+    selected("icloud.history"); // Discard left us on a tab that is hidden again.
+    down_to("ipad.cheats");
+    confirm();
+    press(ImGuiKey_GamepadFaceUp);
+    press(ImGuiKey_GamepadL1);
+    selected("cheats.add");
+    back();
     assert(!opened);
 }
 #endif

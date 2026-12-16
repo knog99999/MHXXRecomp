@@ -758,9 +758,10 @@ test-settings-panel: $(O)/rt/settings_panel.o $(PANEL_TEST_DEPS)
 ifeq ($(PLATFORM),darwin)
 # Run the iPad layout and touch input on the host with isolated settings fixtures.
 .PHONY: test-ipad-settings-panel
-test-ipad-settings-panel: $(PANEL_TEST_DEPS)
+test-ipad-settings-panel: $(filter-out $(O)/rt/config.o,$(PANEL_TEST_DEPS))
 	@mkdir -p $(O)/settings-test/ipad
-	$(CXX) $(IMGUIFLAGS) -DMHXX_IPAD -Iruntime tests/test_settings_panel.cpp runtime/settings_panel.cpp $(filter %.o,$^) $(TEST_LDFLAGS) $(SDL_LIBS) -lz -o $(O)/settings-test/ipad/test-panel
+	$(CC) $(RTFLAGS) -DMHXX_IPAD -c runtime/config.c -o $(O)/settings-test/ipad/config.o
+	$(CXX) $(IMGUIFLAGS) -DMHXX_IPAD -Iruntime tests/test_settings_panel.cpp runtime/settings_panel.cpp $(O)/settings-test/ipad/config.o $(filter %.o,$^) $(TEST_LDFLAGS) $(SDL_LIBS) -lz -o $(O)/settings-test/ipad/test-panel
 	cd $(O)/settings-test/ipad && ./test-panel
 endif
 

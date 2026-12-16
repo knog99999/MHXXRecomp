@@ -114,6 +114,7 @@
     .button_icons = 0,                                                                              \
     .menu_theme = THEME_HUNTER,                                                                     \
     .menu_scale = 100,                                                                              \
+    .show_cheats_tab = 1,                                                                           \
     .updates = UPDATES_ASK,                                                                         \
     .save_location = "",                                                                            \
 
@@ -577,6 +578,12 @@ static const char DEFAULT_INI[] =
     "; Default: 100\n"
     "MenuScale = 100\n"
     "\n"
+#ifdef MHXX_IPAD
+    "; Show the Cheats tab without changing any active cheats\n"
+    "; Default: On\n"
+    "ShowCheatsTab = On\n"
+    "\n"
+#endif
     "; While the game runs, a small note at the bottom left when a newer release is out on GitHub (checked a minute\n"
     "; after the start, then every 30 minutes; nothing is downloaded: update from the launcher)\n"
     "; On, Off\n"
@@ -816,6 +823,9 @@ const ConfigSetting g_settings[] = {
     {"Application", "ButtonIcons", SET_CHOICE, F(button_icons), 0, 0, 0, "Xbox,Switch,PlayStation", NULL, false, ERR_ICONS},
     {"Application", "Theme", SET_CHOICE, F(menu_theme), 0, 0, 0, "Gold,Blue,Hunter,DoubleCross", NULL, false, ERR_MISC},
     {"Application", "MenuScale", SET_INT, F(menu_scale), 0, 50, 200, NULL, NULL, false, ERR_SCALE},
+#ifdef MHXX_IPAD
+    ON_OFF("Application", "ShowCheatsTab", show_cheats_tab, false),
+#endif
     ON_OFF("Application", "UpdateNotice", update_notice, false),
     {"Application", "Updates", SET_CHOICE, F(updates), 0, 0, 0, "Ask,Auto|automatic,Off|never", NULL, false, ERR_UPDATES},
     {"Application", "SaveLocation", SET_TEXT, F(save_location), sizeof g_config.save_location, 0, 0, NULL, NULL, true, ERR_FOLDER},

@@ -2,6 +2,33 @@
 #pragma once
 #include <string.h>
 
+#ifdef MHXX_IPAD
+// Translate only the label. Folder names are also the identifiers used for
+// persistence, load order and conflict resolution, even in the Korean menu.
+typedef struct { const char *folder, *label, *help; } SettingsModKo;
+static inline const SettingsModKo *settings_mod_ko(const char *folder) {
+    static const SettingsModKo mods[] = {
+        {"00_KatLib", "공용 라이브러리", "맵 어시스트 등에서 사용하는 공용 기능입니다. 이 모드만 켰을 때는 화면에 변화가 없습니다."},
+        {"better-inputs", "반복 입력 개선", "메뉴와 아이템 선택에서 버튼을 길게 눌렀을 때의 대기 시간과 스크롤 속도를 조절합니다."},
+        {"damage-numbers", "피해량 표시", "공격이 적중하면 몬스터에게 준 피해량을 숫자로 보여 줍니다."},
+        {"FasterFieldHunter", "빠른 채집", "채광과 벌레 채집 등 채집 동작의 속도를 조절합니다."},
+        {"ForgeKeys", "모드 메뉴 단축키", "Forge 메뉴를 여는 키를 지정합니다. iPad에서는 왼쪽 위를 누른 뒤 모드 설정을 선택할 수 있습니다."},
+        {"FreeGathering", "도구 없이 채집", "곡괭이나 잠자리채 없이도 채집할 수 있습니다. 들고 간 도구도 깨지지 않습니다. 낚시에는 영향을 주지 않습니다."},
+        {"hunters-compendium", "헌터 도감", "게임 안에서 몬스터, 아이템, 장비 정보를 찾아볼 수 있습니다."},
+        {"key-quest-markers", "키 퀘스트 표시", "퀘스트 목록에서 다음 단계로 진행하는 데 필요한 퀘스트를 표시합니다."},
+        {"KPatch", "게임 한글 패치", "게임의 메뉴와 대사 등을 한글로 표시합니다."},
+        {"MapAssist", "맵 어시스트", "지도에 몬스터 위치와 아이콘을 표시합니다. 공용 라이브러리인 KatLib가 필요합니다."},
+        {"MHGU-Skill-Simulator", "스킬 시뮬레이터", "원하는 스킬을 발동할 수 있는 장비 조합을 찾습니다."},
+        {"PotionCancel", "물약·숫돌 동작 취소", "물약 사용 후 동작을 이동이나 회피로 건너뛰고, 숫돌 사용 중에는 회피로 취소할 수 있습니다."},
+        {"ZZ-KoreanEquipmentNames", "장비 이름 한글화", "무기와 방어구 이름을 한글로 표시합니다. 게임 한글 패치보다 아래에 두세요."},
+    };
+    if (*folder == '_') ++folder;
+    for (const SettingsModKo *m = mods; m < mods + sizeof mods / sizeof mods[0]; ++m)
+        if (!strcmp(folder, m->folder)) return m;
+    return NULL;
+}
+#endif
+
 // Korean (language 2): the menu, its messages and the default ini's help lines. Untranslated text stays English.
 static inline const char *settings_text_ko(const char *english) {
     static const struct { const char *en, *ko; } messages[] = {
@@ -10,6 +37,24 @@ static inline const char *settings_text_ko(const char *english) {
         {"Display", "화면"},
         {"Graphics & Audio", "그래픽 및 오디오"},
         {"Controls", "조작"},
+        {"Graphics preset", "그래픽 프리셋"},
+        {"Power saver", "절전"},
+        {"High quality", "고화질"},
+        {"%s · %d fps · %s · %dx", "%s · %d fps · %s · %d배"},
+        {"%s · %d fps", "%s · %d fps"},
+        {"The list shows FPS, resolution and filtering. All presets use original FXAA with MSAA and FSR off. Save for the new frame limit. Reopen the app for resolution and filtering.", "목록에 프레임 제한, 해상도, 필터링 배율이 표시됩니다. 모두 기본 FXAA를 켜고 MSAA와 FSR을 끕니다. 프레임 제한은 저장 즉시, 해상도와 필터링은 앱을 다시 열면 적용됩니다."},
+        {"Expand", "펼치기"},
+        {"Collapse", "접기"},
+        {"Choose a Switch button, then press the DualSense button to use for it. These assignments only affect gameplay.", "스위치 버튼을 선택한 뒤 연결할 듀얼센스 버튼을 누르세요. 게임 안에서만 버튼 배치가 바뀝니다."},
+        {"Controller shortcut for settings", "패드로 설정 열기"},
+        {"Press Create and Options together on DualSense, or Plus and Minus on a Switch controller. The top left corner always opens settings.", "듀얼센스는 Create와 Options를, 스위치 패드는 +와 −를 함께 누르세요. 이 기능을 꺼도 화면 왼쪽 위를 누르면 설정이 열립니다."},
+        {"Keyboard and mouse", "키보드 및 마우스"},
+        {"Advanced network settings", "고급 네트워크 설정"},
+        {"Check the server and matchmaking key in Advanced network settings.", "고급 네트워크 설정에 지정한 매칭 키로 허브 서버가 응답하는지 확인합니다."},
+        {"Host port, host search, hub server and matchmaking key.", "호스트 포트, 호스트 검색, 허브 서버와 매칭 키를 설정합니다."},
+        {"Link or restore", "연결 및 복원"},
+        {"Show Cheats tab", "치트 탭 표시"},
+        {"Hiding this tab leaves active cheats and their files unchanged. Turn it back on here.", "탭을 숨겨도 사용 중인 치트와 파일은 그대로 유지됩니다. 여기서 다시 켤 수 있습니다."},
         {"Network", "네트워크"},
         {"Misc", "기타"},
         {"Menu Options", "메뉴 옵션"},
@@ -756,6 +801,24 @@ static inline const char *settings_text(int language, const char *english) {
         {"Display", "Pantalla"},
         {"Graphics & Audio", "Gráficos y audio"},
         {"Controls", "Controles"},
+        {"Graphics preset", "Perfil gráfico"},
+        {"Power saver", "Ahorro"},
+        {"High quality", "Alta calidad"},
+        {"%s · %d fps · %s · %dx", "%s · %d fps · %s · %dx"},
+        {"%s · %d fps", "%s · %d fps"},
+        {"The list shows FPS, resolution and filtering. All presets use original FXAA with MSAA and FSR off. Save for the new frame limit. Reopen the app for resolution and filtering.", "Se muestran los FPS, la resolución y el filtrado. Todos los perfiles usan FXAA original sin MSAA ni FSR. Guarda para aplicar el límite de FPS. Vuelve a abrir la app para aplicar la resolución y el filtrado."},
+        {"Expand", "Desplegar"},
+        {"Collapse", "Plegar"},
+        {"Choose a Switch button, then press the DualSense button to use for it. These assignments only affect gameplay.", "Selecciona un botón de Switch y pulsa el botón de DualSense que quieras asignarle. Solo afecta al juego."},
+        {"Controller shortcut for settings", "Atajo del mando para los ajustes"},
+        {"Press Create and Options together on DualSense, or Plus and Minus on a Switch controller. The top left corner always opens settings.", "Pulsa Crear y Opciones a la vez en DualSense, o + y − en un mando de Switch. Siempre puedes abrir los ajustes tocando la esquina superior izquierda."},
+        {"Keyboard and mouse", "Teclado y ratón"},
+        {"Advanced network settings", "Ajustes de red avanzados"},
+        {"Check the server and matchmaking key in Advanced network settings.", "Comprueba si responde el servidor con la clave de los ajustes de red avanzados."},
+        {"Host port, host search, hub server and matchmaking key.", "Configura el puerto, la búsqueda de anfitriones, el servidor y la clave."},
+        {"Link or restore", "Vincular o restaurar"},
+        {"Show Cheats tab", "Mostrar la pestaña Trucos"},
+        {"Hiding this tab leaves active cheats and their files unchanged. Turn it back on here.", "Ocultar esta pestaña conserva los trucos activos y sus archivos. Puedes volver a mostrarla aquí."},
         {"Network", "Red"},
         {"Misc", "Varios"},
         {"Menu Options", "Opciones del menú"},
