@@ -18,6 +18,8 @@ MHXX Recomp는 [MHGU Recomp](https://github.com/morerokk/MHGURecomp)를 포크�
 스위치의 시스템과 그래픽을 PC에서 다시 구현해 **몬스터헌터 더블크로스 Nintendo Switch Ver. (일본판) 1.5.1**을 실행합니다.
 한글패치를 그대로 쓸 수 있습니다.
 
+이 포크의 배포 기준은 `main`이며, 개발 중인 변경은 [`develop`](https://github.com/knog99999/MHXXRecomp/tree/develop)에 모입니다. PR을 보낼 때는 [개발과 배포 안내](CONTRIBUTING.md)를 참고하세요.
+
 ## 주요 기능
 
 | | |
@@ -45,11 +47,10 @@ MHXX Recomp는 [MHGU Recomp](https://github.com/morerokk/MHGURecomp)를 포크�
 
 ## macOS (Apple Silicon)
 
-> 이 포크(`macos` 브랜치)에만 있는 **실험적** 맥 지원입니다. 빌드는 되지만 아직 실제 게임 플레이로 검증하지 않았습니다.
+> 이 포크의 **실험적** macOS 빌드는 [Mac용 릴리스](https://github.com/knog99999/MHXXRecomp/releases/tag/v0.11.1-macos.1)에서 받을 수 있습니다.
 
 [MHGU Recomp의 macOS 포트](https://github.com/mhvuze/MHGURecomp/tree/macos)를 옮겨 왔습니다. 게임 코드는 Apple Silicon용으로
-컴파일되고(에뮬레이터·Rosetta 없음), 그래픽은 Vulkan을 MoltenVK로 Metal 위에서 돌립니다. 맥용 릴리스는 없어서 직접 빌드해야
-합니다:
+컴파일되고(에뮬레이터·Rosetta 없음), 그래픽은 Vulkan을 MoltenVK로 Metal 위에서 돌립니다. 직접 빌드하려면 아래 명령을 실행하세요.
 
 ```bash
 brew install cmake pkgconf vulkan-headers molten-vk
