@@ -4,6 +4,7 @@
 #include "nvn/nvn.h"
 #include "services/ipad_effects.h"
 #include "nvn/vulkan/index16.h"
+#include "nvn/vulkan/ipad_fxaa.h"
 #include "nvn/vulkan/ipad_vertex.h"
 #include "nvn/vulkan/ipad_rows.h"
 #include "platform/ipad_pacing.h"
@@ -155,8 +156,21 @@ static void test_effect_order(void) {
     }
 }
 
+// The iPad program cache contains this MHXX vertex/fragment pair. A
+// different vertex interface must not select the full-screen replacement.
+static void test_ipad_fxaa(void) {
+    const uint64_t vs = UINT64_C(0xe38d7b7d5d9e5648), fs = UINT64_C(0xb9ed01c5da55e64e);
+    assert(ipad_fxaa_pair(vs, fs, 1, 7));
+    assert(!ipad_fxaa_pair(vs ^ 1, fs, 1, 7));
+    assert(!ipad_fxaa_pair(vs, fs ^ 1, 1, 7));
+    assert(!ipad_fxaa_pair(vs, fs, 2, 7));
+    assert(!ipad_fxaa_pair(vs, fs, 1, 1));
+    assert(!ipad_fxaa_pair(0, 0, 1, 7));
+}
+
 int main(void) {
     @autoreleasepool {
+        test_ipad_fxaa();
         test_frame_sleep();
         test_index_scan();
         test_vertex_span();
@@ -180,6 +194,6 @@ int main(void) {
             plat_sleep_until_ns(until);
             assert(plat_now_ns() >= until);
         }
-        puts("iPad graphics defaults, index scan, vertex copies, texture rows, NVN arguments, effect order, thermal levels, frame pacing and timer deadlines: OK");
+        puts("iPad graphics defaults, index scan, vertex copies, FXAA, texture rows, NVN arguments, effect order, thermal levels, frame pacing and timer deadlines: OK");
     }
 }

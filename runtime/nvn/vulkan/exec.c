@@ -34,6 +34,7 @@
 #include "fsr.h"
 #include "index16.h"
 #ifdef MHXX_IPAD
+#include "ipad_fxaa.h"
 #include "ipad_vertex.h"
 #endif
 #include "shaders.h"
@@ -2352,6 +2353,17 @@ static void save_glsl(const char *src, uint64_t addr, const char *suffix) {
 #define FXAA_FS_HASH 0x8530ded68f4407dfull  // the game's FXAA fragment shader
 static uint64_t prog_fs_hash(Prog *p);
 
+static bool game_fxaa(Prog *p) {
+    uint64_t fs = prog_fs_hash(p);
+    if (fs == FXAA_FS_HASH) return true;
+#ifdef MHXX_IPAD
+    return ipad_fxaa_pair(p->chash[0], fs, p->fi->ntex, p->fkey.vs_out_mask) &&
+           !p->fkey.alpha_func && !p->fkey.alpha_coverage && !p->fkey.rt_kind[0];
+#else
+    return false;
+#endif
+}
+
 static void compile_program(void *arg) {
     Prog *p = arg;
     uint64_t t0 = plat_now_ns();
@@ -2360,7 +2372,7 @@ static void compile_program(void *arg) {
     const char *fsrc = p->fi->msl;
     // The game's FXAA: hand-written, as the translation is slow (shaders.c "fxaa.frag.game"). Here and not at the
     // translation, so that it also reaches the sources kept in programs.src by earlier versions.
-    if (prog_fs_hash(p) == FXAA_FS_HASH && !p->fkey.alpha_func && !p->fkey.alpha_coverage && !p->fkey.rt_kind[0] &&
+    if (game_fxaa(p) && !p->fkey.alpha_func && !p->fkey.alpha_coverage && !p->fkey.rt_kind[0] &&
         (p->fkey.vs_out_mask & 2))
         fsrc = vk_builtin_source("fxaa.frag.game");
     char *over = NULL;
@@ -4158,12 +4170,13 @@ static bool fxaa_311(NvnTexture *src) {
 // FXAA 3.11 there (fxaa_311).
 static void copy_texture(const TexRef *src, const TexRef *dst, uint64_t flags);
 static bool fxaa_skipped(Prog *pr) {
-    if (prog_fs_hash(pr) == FXAA_FS_HASH) {
+    const bool game_pass = game_fxaa(pr);
+    if (game_pass) {
         aa_pass_frame = g_present_count;  // (menus: full_picture)
         gp_next_note = " (FXAA)";
     }
     bool fxaa_311_on = config_live_fxaa() && config_live_fxaa_mode() == FXAA_311;
-    if ((config_live_fxaa() && !fxaa_311_on) || prog_fs_hash(pr) != FXAA_FS_HASH || pr->fi->ntex != 1 || !st.rt.ncolor ||
+    if ((config_live_fxaa() && !fxaa_311_on) || !game_pass || pr->fi->ntex != 1 || !st.rt.ncolor ||
         !st.rt.color[0])
         return false;
     NvnTexture *src = shader_texture_object(1, &pr->fi->tex[0]);
@@ -4622,6 +4635,13 @@ static void draw(CmdRec *r, bool indexed) {
     if (!use_index) vkCmdDraw(cb, count, inst, first, base_inst);
     else vkCmdDrawIndexed(cb, icount, inst, 0, base_vertex, base_inst);
     stat_draws++;
+#ifdef MHXX_IPAD
+    static bool noted_fxaa;
+    if (!noted_fxaa && game_fxaa(pr) && config_live_fxaa() && config_live_fxaa_mode() == FXAA_ORIGINAL) {
+        LOG("[iPad] original FXAA drawn with built-in shader at %ux%u\n", pass_w, pass_h);
+        noted_fxaa = true;
+    }
+#endif
     if (g_fsr_objvel && pr->fsrcap && (k.depth_write || (k.depth_test && pr->vi->cbuf_dynamic)) && inst == 1 && pass_samples == 1) {
         // FSR object motion: the same draw again through the capture variant of its vertex shader (rasterizer
         // discard), which stores each vertex's clip position for the velocity pass (fsr.c)
