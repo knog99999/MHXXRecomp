@@ -348,19 +348,24 @@ static void hle_traced(Cpu *c) {
     if (log) LOG("[plugin] %s(%x, %x, %x, %x) = %x (from %x)\n", hle_slots[i].name, a0, a1, a2, a3, c->r[0], lr);
 }
 
+static inline GuestFn dispatch_host(uint32_t pc) {
+    rt_unwind_point();
+    int i = (int)((pc - HLE_BASE) / 16);
+    if (i >= hle_count) return NULL;
+    if (hle_slots[i].fn) return plugin_trace ? hle_traced : hle_slots[i].fn;
+    unimpl_pc = pc;
+    return hle_unimplemented;
+}
+
 static GuestFn dispatch_slow(Cpu *c) {
     uint32_t pc = c->pc;
     if (plugin_trace < 0) plugin_trace = getenv("MHGU_PLUGIN_TRACE") != NULL;
+#ifndef MHXX_IPAD
     if (pc >= HLE_BASE && pc < HLE_BASE + HLE_SIZE) {
-        rt_unwind_point();
-        int i = (int)((pc - HLE_BASE) / 16);
-        if (i < hle_count) {
-            if (hle_slots[i].fn && plugin_trace) return hle_traced;
-            if (hle_slots[i].fn) return hle_slots[i].fn;
-            unimpl_pc = pc;
-            return hle_unimplemented;
-        }
+        GuestFn host = dispatch_host(pc);
+        if (host) return host;
     }
+#endif
     for (int i = 0; i < override_count; i++)
         if (overrides[i].addr == pc) return overrides[i].fn;
     if (pc & 1) FATAL("jump to Thumb code at %x (lr=%x)\n", pc, c->r[14]);
@@ -395,6 +400,17 @@ static GuestFn dispatch_slow(Cpu *c) {
 
 // Always tail-calls, so chains of indirect jumps don't grow the host stack.
 void rt_dispatch(Cpu *c) {
+#ifdef MHXX_IPAD
+    // Registered host functions return before the guest lookup cache is
+    // populated. Avoid touching thread-local cache storage for those calls.
+    if (c->pc >= HLE_BASE && c->pc < HLE_BASE + HLE_SIZE) {
+        if (plugin_trace < 0) plugin_trace = getenv("MHGU_PLUGIN_TRACE") != NULL;
+        GuestFn host = dispatch_host(c->pc);
+        if (host) {
+            __attribute__((musttail)) return host(c);
+        }
+    }
+#endif
     unsigned h = (c->pc >> 2) & (DCACHE - 1);
     // (an empty slot holds address 0: a jump to guest address 0 must not "hit" it)
     GuestFn f = dcache[h].addr == c->pc && dcache[h].fn ? dcache[h].fn : dispatch_slow(c);

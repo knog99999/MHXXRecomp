@@ -91,17 +91,24 @@ static void create_instance(void) {
 #else
     for (Uint32 i = 0; i < n_sdl && n_ext < 13; i++) ext[n_ext++] = sdl_ext[i];
 #endif
-#ifdef __APPLE__
-    // MoltenVK is a "portability" driver: the loader lists it only for an instance that asks for those.
-    ext[n_ext++] = VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME;
-#endif
     uint32_t ni = 0;  // VK_EXT_full_screen_exclusive (create_device) needs this one
     vkEnumerateInstanceExtensionProperties(NULL, &ni, NULL);
     VkExtensionProperties *ip = calloc(ni ? ni : 1, sizeof *ip);
     vkEnumerateInstanceExtensionProperties(NULL, &ni, ip);
-    for (uint32_t i = 0; i < ni; i++)
+    // macOS uses the Vulkan loader. iPadOS links MoltenVK directly and has
+    // no loader to provide VK_KHR_portability_enumeration.
+    VkInstanceCreateFlags flags = 0;
+    for (uint32_t i = 0; i < ni; i++) {
         if (!strcmp(ip[i].extensionName, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME)) surface_caps2 = true;
+#ifdef __APPLE__
+        if (!strcmp(ip[i].extensionName, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
+            flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+#endif
+    }
     free(ip);
+#ifdef __APPLE__
+    if (flags) ext[n_ext++] = VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME;
+#endif
     if (surface_caps2) ext[n_ext++] = VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME;
     bool validate = getenv("MHGU_VK_VALIDATION") != NULL;
     if (validate) ext[n_ext++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
@@ -112,9 +119,7 @@ static void create_instance(void) {
     VkInstanceCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app,
                                .enabledExtensionCount = n_ext, .ppEnabledExtensionNames = ext,
                                .enabledLayerCount = validate ? 1 : 0, .ppEnabledLayerNames = layers};
-#ifdef __APPLE__
-    ci.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
-#endif
+    ci.flags = flags;
     VkResult r = vkCreateInstance(&ci, NULL, &g_vk.inst);
     if (r != VK_SUCCESS && validate) {
         LOG("[vk] validation layer unavailable (%d); continuing without\n", r);

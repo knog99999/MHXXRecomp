@@ -1,5 +1,8 @@
 // Controller navigation exercised against the real ImGui frame loop.
 #include "settings_panel.h"
+#ifdef MHXX_IPAD
+#include "settings_locale.h"
+#endif
 #include "config.h"
 #include "app_actions.h"
 #include "overlay.h"
@@ -136,6 +139,253 @@ static void down_to(const char *name) {
 static void tab() { press(ImGuiKey_GamepadR1); }
 static void back() { press(ImGuiKey_GamepadFaceRight); }
 static void confirm() { press(ImGuiKey_GamepadFaceDown); }
+#ifdef MHXX_IPAD
+static void tap(float x, float y) {
+    auto &io = ImGui::GetIO();
+    // A finger lift sends position, down and up together without a hover frame.
+    io.AddMousePosEvent(x, y);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    idle(5);
+}
+static void ipad_panel() {
+    const auto *translated = settings_mod_ko("FreeGathering");
+    assert(translated && !strcmp(translated->label, "도구 없이 채집"));
+    assert(settings_mod_ko("_FreeGathering") == translated);
+    assert(!settings_mod_ko("FreeGatheringExtra"));
+    auto &io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(2360, 1640);
+    ImGui::GetStyle().ScaleAllSizes(io.DisplaySize.y / 720.f);
+    ImGui::GetStyle().FontScaleDpi = io.DisplaySize.y / 720.f;
+    g_config = config_editable();
+    g_config.render_w = 1640;
+    g_config.render_h = 1024;
+    idle(6);
+    selected("fps");
+    auto *w = ImGui::FindWindowByName("Settings##main");
+    auto cap = [w](float x) {
+        ImRect row = w->NavRectRel[ImGuiNavLayer_Main];
+        assert(row.GetHeight() >= 87);
+        tap(w->Pos.x + row.Min.x + row.GetWidth() * x, w->Pos.y + row.GetCenter().y);
+    };
+    auto footer = [w](float x) {
+        tap(w->InnerRect.Min.x + x * w->InnerRect.GetWidth(), w->InnerRect.Max.y - 60);
+    };
+    cap(.72f);
+    assert(settings_panel_dirty() && config_live_fps() == 60);
+    footer(.89f);
+    selected("fps");
+    assert(!settings_panel_dirty() && config_live_fps() == 30);
+    cap(.89f);
+    press(ImGuiKey_GamepadFaceUp);
+    assert(config_live_fps() == 60 && !settings_panel_dirty());
+    down();
+    selected("render.auto");
+    ImVec2 label = w->NavRectRel[ImGuiNavLayer_Main].GetCenter();
+    label.x += w->Pos.x - w->Size.x * .25f;
+    label.y += w->Pos.y;
+    tap(label.x, label.y);
+    selected("choice.0");
+    tap(label.x, label.y + 100);  // Dismiss over the FPS counter; do not toggle it.
+    selected("render.auto");
+    assert(!settings_panel_dirty());
+    confirm();
+    selected("choice.0");
+    auto *popup = ImGui::FindWindowByName("Settings##dropdown");
+    auto first = popup->NavRectRel[ImGuiNavLayer_Main];
+    tap(popup->Pos.x + first.GetCenter().x, popup->Pos.y + first.GetCenter().y +
+        first.GetHeight() + ImGui::GetStyle().ItemSpacing.y);
+    selected("render.auto");
+    assert(settings_panel_dirty() && !config_editable().render_w);
+    footer(.89f);
+    Config saved = config_editable();
+    assert(saved.render_w == 1280 && saved.render_h == 800 && config_restart_required(&saved));
+    assert(g_config.render_w == 1640 && g_config.render_h == 1024);
+    confirm();
+    press(ImGuiKey_End);
+    confirm();
+    down();
+    selected("render.width");
+    down_to("reset");
+    confirm();
+    down();
+    confirm();
+    press(ImGuiKey_GamepadFaceUp);
+    saved = config_editable();
+    assert(!saved.render_w && !saved.render_h && !config_restart_required(&saved));
+    assert(saved.width == 1920 && saved.height == 1080 && saved.fps == 60);
+    press(ImGuiKey_Home);
+    down_to("show.battery");
+    press(ImGuiKey_GamepadDpadLeft);
+    footer(.89f);
+    assert(config_show_battery() == BATTERY_ALONE && !config_show_fps());
+    tab();
+    selected("ipad.preset");
+    confirm();
+    selected("choice.1");
+    press(ImGuiKey_Home);
+    confirm();
+    assert(settings_panel_dirty() && config_live_fps() == 60);
+    footer(.89f);
+    saved = config_editable();
+    assert(config_live_fps() == 30 && saved.render_w == 1280 && saved.render_h == 800 && saved.anisotropy == 1);
+    assert(g_config.render_w == 1640 && config_restart_required(&saved));
+    confirm();
+    selected("choice.0");
+    down(2);
+    confirm();
+    footer(.89f);
+    saved = config_editable();
+    assert(saved.fps == 60 && saved.render_w == 1920 && saved.render_h == 1200 && saved.anisotropy == 3);
+    assert(saved.msaa == 1 && saved.fxaa && saved.fxaa_mode == FXAA_ORIGINAL && !saved.fsr);
+    assert(saved.texture_pack == g_config.texture_pack && saved.show_battery == BATTERY_ALONE);
+    confirm();
+    selected("choice.2");
+    press(ImGuiKey_GamepadDpadUp);
+    confirm();
+    footer(.89f);
+    saved = config_editable();
+    assert(saved.fps == 60 && !saved.render_w && !saved.render_h && saved.anisotropy == 2);
+    assert(!config_restart_required(&saved));
+    // A custom antialiasing choice survives tab changes. Picking a preset
+    // explicitly restores all the preset fields while preserving unrelated fields.
+    down_to("fsr");
+    confirm();
+    press(ImGuiKey_GamepadFaceUp);
+    assert(config_editable().fsr);
+    tab();
+    press(ImGuiKey_GamepadL1);
+    selected("ipad.preset");
+    assert(config_editable().fsr && !settings_panel_dirty());
+    confirm();
+    selected("choice.0");
+    down();
+    confirm();
+    press(ImGuiKey_GamepadFaceUp);
+    assert(!config_editable().fsr && !settings_panel_dirty());
+    down();
+    selected("volume");
+    down(2);
+    selected("ipad.voice");
+    assert(!testing_mic && config_editable().voice_mode == 0);
+    confirm();
+    down();
+    selected("voice.mode");
+    confirm();
+    selected("choice.0");
+    down(2);
+    confirm();
+    down();
+    selected("voice.button");
+    assert(config_voice_mode() == 0);
+    press(ImGuiKey_GamepadFaceUp);
+    assert(config_voice_mode() == 2 && config_talk_button() == 6);
+    down_to("voice.test");
+    confirm();
+    assert(testing_mic);
+    tab();
+    assert(!testing_mic);
+    press(ImGuiKey_GamepadL1);
+    down_to("voice.mode");
+    confirm();
+    press(ImGuiKey_Home);
+    confirm();
+    press(ImGuiKey_GamepadFaceUp);
+    assert(config_voice_mode() == 0);
+    down_to("voice.test");
+    confirm();
+    assert(testing_mic);
+    press(ImGuiKey_Home);
+    down_to("ipad.voice");
+    confirm();
+    assert(!testing_mic);
+    down();
+    selected("vsync");
+    press(ImGuiKey_GamepadDpadLeft);
+    footer(.11f);
+    assert(opened && settings_panel_confirming());
+    selected("dialog.cancel");
+    down(2);
+    confirm();
+    assert(!opened && config_editable().vsync);
+    // The current 3D size must stay above the first row even with two lines of tabs.
+    saved = config_editable();
+    saved.menu_scale = 200;
+    config_store_loaded(&saved);
+    opened = true;
+    idle(6);
+    press(ImGuiKey_GamepadL1);
+    selected("fps");
+    assert(w->Scroll.y == 0);
+    footer(.11f);
+    assert(!opened);
+    opened = true;
+    idle(5);
+    tab();
+    tab();
+    selected("padbinds");
+    confirm();
+    selected("pad.0");
+    back();
+    down_to("ipad.keyboard");
+    confirm();
+    down();
+    selected("mouse");
+    down();
+    selected("keybinds");
+    tab();
+    selected("consent");
+    down_to("ipad.network");
+    confirm();
+    down_to("port");
+    down_to("key");
+    assert(!settings_panel_dirty());
+    tab();
+    selected("hp.solo");
+    down_to("hp.stagger");
+    tab();
+    selected("mod.Aaa");
+    tab();
+    selected("cheats.add");
+    tab();
+    selected("icloud.history");
+    confirm();
+    assert(import_requested == 8);
+    down_to("ipad.cheats");
+    confirm();
+    assert(settings_panel_dirty());
+    press(ImGuiKey_GamepadFaceUp);
+    assert(!settings_panel_dirty() && cheats_on(1));
+    assert(!config_editable().show_cheats_tab);
+    {
+        std::ifstream ini(std::getenv("MHGU_CONFIG"));
+        std::string contents((std::istreambuf_iterator<char>(ini)), std::istreambuf_iterator<char>());
+        assert(contents.find("ShowCheatsTab = Off") != std::string::npos);
+    }
+    press(ImGuiKey_GamepadL1);
+    selected("mod.Aaa");
+    tab();
+    selected("icloud.history");
+    down_to("ipad.cheats");
+    confirm();
+    press(ImGuiKey_GamepadL1);
+    selected("cheats.add");
+    back();
+    down_to("dialog.discard");
+    confirm();
+    assert(!opened);
+    opened = true;
+    idle(6);
+    selected("icloud.history"); // Discard left us on a tab that is hidden again.
+    down_to("ipad.cheats");
+    confirm();
+    press(ImGuiKey_GamepadFaceUp);
+    press(ImGuiKey_GamepadL1);
+    selected("cheats.add");
+    back();
+    assert(!opened);
+}
+#endif
 int main() {
 #ifdef _WIN32
     _putenv_s("MHGU_CONFIG", "obj/settings-test/panel-settings.ini");
@@ -169,9 +419,19 @@ int main() {
     io.Fonts->AddFontDefault();
     io.Fonts->Build();
     Config baseline = config_defaults();
+#ifdef MHXX_IPAD
+    baseline.width = 1920;
+    baseline.height = 1080;
+#endif
     config_store_loaded(&baseline);
     config_runtime_init(&baseline);
 
+#ifdef MHXX_IPAD
+    ipad_panel();
+    ImGui::DestroyContext();
+    puts("iPad settings panel passed");
+    return 0;
+#endif
     idle();
     selected("display.mode");
     // A click outside the menu unfocuses every window; the menu takes its focus back (it used to assert in SetNavID)
@@ -687,6 +947,18 @@ int main() {
     selected("display.mode"); // Pinned tabs remain clickable when the option list is scrolled.
     press(ImGuiKey_GamepadR1);
     selected("volume");
+    // iPad taps enqueue both edges and the position together after the finger lifts.
+    io.AddMousePosEvent(4, 4);
+    idle();
+    io.AddMousePosEvent(root->Pos.x + ImGui::GetStyle().WindowPadding.x + font * 2.6f,
+                        root->Pos.y + ImGui::GetStyle().WindowPadding.y + font * .8f);
+    io.AddMouseButtonEvent(0, true);
+    io.AddMouseButtonEvent(0, false);
+    idle(8);
+    selected("display.mode");
+    settings_panel_request_back();
+    idle();
+    assert(!opened);
     opened = false;
     frame();
     assert(!settings_panel_dirty());

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>MHXXRecomp</string>
+    <key>CFBundleDisplayName</key><string>몬스터헌터 더블크로스</string>
+    <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleExecutable</key><string>MHXXRecomp</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleDevelopmentRegion</key><string>ko</string>
+    <key>CFBundleIconFiles</key><array><string>AppIcon</string></array>
+    <key>LSRequiresIPhoneOS</key><true/>
+    <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string><string>metal</string></array>
+    <key>UIFileSharingEnabled</key><true/>
+    <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+    <key>NSLocalNetworkUsageDescription</key><string>같은 네트워크의 로컬 멀티플레이 방을 찾고 접속할 때 사용합니다.</string>
+    <key>NSMicrophoneUsageDescription</key><string>음성 채팅을 켜면 같은 집회소의 다른 플레이어에게 목소리를 전합니다. 마이크 테스트는 이 기기에서만 재생합니다.</string>
+    <key>UISupportedInterfaceOrientations</key>
+    <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+    <key>UILaunchScreen</key><dict/>
+    <key>UIRequiresFullScreen</key><true/>
+    <key>UIViewControllerBasedStatusBarAppearance</key><false/>
+    <key>UIStatusBarHidden</key><true/>
+    <key>GCSupportsControllerUserInteraction</key><true/>
+    <key>UIApplicationSupportsIndirectInputEvents</key><true/>
+    <key>UIApplicationSceneManifest</key>
+    <dict>
+        <key>UIApplicationSupportsMultipleScenes</key><false/>
+        <key>UISceneConfigurations</key>
+        <dict>
+            <key>UIWindowSceneSessionRoleApplication</key>
+            <array>
+                <dict>
+                    <key>UISceneConfigurationName</key><string>SDLSceneConfiguration</string>
+                    <key>UISceneDelegateClassName</key><string>SDLUIKitSceneDelegate</string>
+                </dict>
+            </array>
+        </dict>
+    </dict>
+</dict>
+</plist>

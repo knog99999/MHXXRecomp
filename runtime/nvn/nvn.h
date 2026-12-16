@@ -19,9 +19,35 @@ typedef struct {
 // NULL: every argument is 32-bit (the common case).
 void nvn_args(Cpu *c, const char *sig, NvnArgs *a);
 
+#ifdef MHXX_IPAD
+#include <string.h>
+
+// Signatures at each entry point are literals. Let the compiler specialize
+// frequent calls without walking a signature or reading unused stack slots.
+static inline __attribute__((always_inline)) void nvn_read_args(Cpu *c, const char *sig, NvnArgs *a) {
+    if (sig && !strcmp(sig, "i")) {
+        a->x[0] = c->r[0];
+        memset(a->x + 1, 0, 15 * sizeof *a->x);
+    } else if (sig && (!strcmp(sig, "iiili") || !strcmp(sig, "iiil") || !strcmp(sig, "iiiili"))) {
+        // The 64-bit argument cannot fit in r3 alone. Both variants use
+        // the next 8-byte-aligned stack slot, followed by an optional size.
+        uint32_t sp = (c->r[13] + 7) & ~7u;
+        int n = sig[3] == 'i' ? 4 : 3;
+        for (int i = 0; i < n; i++) a->x[i] = c->r[i];
+        a->x[n] = LD64(sp);
+        a->x[n + 1] = sig[n + 1] == 'i' ? LD32(sp + 8) : 0;
+        memset(a->x + n + 2, 0, (14 - n) * sizeof *a->x);
+    } else {
+        nvn_args(c, sig, a);
+    }
+}
+#else
+#define nvn_read_args nvn_args
+#endif
+
 #define NVNS(name, sig)                                                                     \
     static void nvn_impl_##name(Cpu *c, NvnArgs *na_);                                      \
-    HLE_FUNC(#name, hle_##name) { NvnArgs na_; nvn_args(c, sig, &na_); nvn_impl_##name(c, &na_); } \
+    HLE_FUNC(#name, hle_##name) { NvnArgs na_; nvn_read_args(c, sig, &na_); nvn_impl_##name(c, &na_); } \
     static void nvn_impl_##name(Cpu *c, NvnArgs *na_)
 #define NVN(name) NVNS(name, NULL)
 // (debug) in handlers that ignore their call: MHGU_NVN_NOOP_LOG=1 logs the first call of each

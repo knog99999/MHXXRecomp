@@ -38,3 +38,10 @@ server/mhgurecomp-hubserver.exe
 /build-android/
 /obj-android/
 tools/texpack/realesrgan/
+
+# Local iPad builds include recompiled game code and may contain local signing profiles.
+/build-ipad/
+/obj-ipad/
+*.ipa
+*.mobileprovision
+*.p12

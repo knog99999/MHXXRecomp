@@ -32,6 +32,20 @@ typedef struct {
     } while (0)
 
 // ldn.c
+#ifdef __APPLE__
+// SDK1175/MHXXRecomp 0.11.1 (e37ff00). The fork point 7f83cf6 has the same runtime.
+// Recheck multiplayer and gameplay changes before rebasing or changing this value.
+// Local git-describe labels can exceed the 27 bytes available in MXV1.
+#define MHXX_LDN_RELEASE "0.11.1"
+#endif
+static inline const char *ldn_version(void) {
+#ifdef MHXX_LDN_RELEASE
+    return MHXX_LDN_RELEASE;
+#else
+    extern const char *g_port_version;
+    return g_port_version;
+#endif
+}
 bool ldn_net_up(void);           // a network exists (hosting with it created, or joined)
 bool ldn_hosting(void);          // we host it
 // The hub's players and their maximum, and an id for it (a hash of its session id: the same in every player's

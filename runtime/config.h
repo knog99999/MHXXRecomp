@@ -137,6 +137,7 @@ typedef struct {
                               // (%APPDATA%\MHGURecomp\save, ~/.local/share/MHGURecomp/save: main.c)
     char save_dir[256];       // [Android] SaveFolder: the folder holding the save (save_0/), "" the app's own (fs.c)
     char game_dir[256];       // [Android] GameFolder: the folder holding exefs/ and romfs/, "" the app's own (main.c)
+    int show_cheats_tab;      // [Application] ShowCheatsTab on iPad. Visibility only, independent of active cheats.
 } Config;
 // The hub server used when ini Server is empty (runtime/net/ldn.c, server/): the project's public one (a VM; a DuckDNS
 // name, so it can move without a release). "" = no default.
