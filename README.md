@@ -1,6 +1,6 @@
 # MHXX Recomp for Mac and iPad
 
-**몬스터헌터 더블크로스 Nintendo Switch Ver.**를 Apple Silicon Mac과 iPad에서 네이티브로 실행하는 비공식 포크입니다.
+<strong>몬스터헌터 더블크로스 Nintendo Switch Ver.</strong>를 Apple Silicon Mac과 iPad에서 네이티브로 실행하는 비공식 포크입니다.
 [SDK1175의 MHXX Recomp](https://github.com/SDK1175/MHXXRecomp)에 **솔로 밸런스**와 **iCloud 세이브**를 추가했습니다.
 혼자 사냥할 때는 집회소 난이도를 마을 수준으로 낮출 수 있습니다. Mac에서 퀘스트를 마치고 iPad에서 같은 헌터로 다음 퀘스트를 시작할 수도 있습니다.
 
