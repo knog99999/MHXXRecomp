@@ -339,7 +339,7 @@ test-solo-balance:
 .PHONY: test-ipad-power
 test-ipad-power:
 	@mkdir -p $(O)/settings-test
-	$(CC) -O2 -Wall -Wextra $(OSFLAGS) -Wl,-dead_strip -fobjc-arc -DMHXX_IPAD -framework Foundation -Iruntime tests/test_ipad_power.m runtime/config.c runtime/platform/darwin.c -o $(O)/settings-test/test-ipad-power
+	$(CC) -O2 -Wall -Wextra $(OSFLAGS) -Wl,-dead_strip -fobjc-arc -DMHXX_IPAD -framework Foundation -Iruntime tests/test_ipad_power.m runtime/nvn/nvn_args.c runtime/config.c runtime/platform/darwin.c -o $(O)/settings-test/test-ipad-power
 	$(O)/settings-test/test-ipad-power
 
 .PHONY: test-ipad-touch
@@ -445,6 +445,7 @@ $(O)/rt/gumods.o: extras/gu140.idx
 $(O)/rt/main.o: $(O)/version.id
 $(O)/rt/main.o: RTFLAGS += -DMHGU_VERSION='"$(VERSION)"'
 
+$(O)/rt/services/audio.o: runtime/services/ipad_effects.h
 $(O)/rt/%.o: runtime/%.c $(RT_HDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(RTFLAGS) -c $< -o $@

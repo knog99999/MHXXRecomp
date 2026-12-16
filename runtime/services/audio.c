@@ -10,6 +10,9 @@
 #include "../hle.h"
 #include "../ipc.h"
 #include "../config.h"
+#ifdef MHXX_IPAD
+#include "ipad_effects.h"
+#endif
 
 // ------------------------------------------------------------------ audren: a CPU mixer modelled on
 // Ryujinx's AudioRenderer (VoiceState / DataSourceHelper / StateUpdater, copies in notes/ryujinx_audio).
@@ -121,6 +124,9 @@ typedef struct {
     uint32_t nmix;
     uint8_t sink_used, sink_inputs, sink_input[6];
     Effect *fx;
+#ifdef MHXX_IPAD
+    IpadEffectLink *effect_order;
+#endif
     SplitInfo *spl;
     SplitDest *sdest;
     uint32_t nsdest;
@@ -899,7 +905,12 @@ static void effect_update(Effect *fx, const uint8_t *e) {
 static void apply_effects(Renderer *r, int32_t mix_id, Mix *m) {
     uint32_t N = r->sample_count;
     for (uint32_t order = 0; order < r->effects; order++) {
+#ifdef MHXX_IPAD
+        for (uint32_t link = r->effect_order[order].first; link; link = r->effect_order[link - 1].next) {
+            uint32_t i = link - 1;
+#else
         for (uint32_t i = 0; i < r->effects; i++) {
+#endif
             Effect *fx = &r->fx[i];
             if (fx->type == 1 && fx->enabled && fx->mix_id == mix_id && fx->order == order) {  // buffer mixer
                 for (uint32_t k = 0; k < fx->bm.n; k++) {
@@ -1451,6 +1462,16 @@ static void request_update(Renderer *r, IpcReq *req, IpcResp *resp) {
             }
         }
     }
+#ifdef MHXX_IPAD
+    // Rebuild under the renderer lock, including slots kept by a partial update.
+    // Reverse insertion preserves slot order for ties. Disabled aux and reverb
+    // still have to run their pass-through paths.
+    if (r->effects) {
+        memset(r->effect_order, 0, r->effects * sizeof *r->effect_order);
+        for (uint32_t i = r->effects; i-- > 0;)
+            if (r->fx[i].type) ipad_effect_insert(r->effect_order, r->effects, i, r->fx[i].order);
+    }
+#endif
     const uint8_t *min = ein + effects_sz;
     if (r->splitters && *(const uint32_t *)min == 0x48444E53) {  // 'SNDH': info count, data count, then SNDI / SNDD
         uint32_t ninfo = *(const uint32_t *)(min + 4), ndata = *(const uint32_t *)(min + 8);
@@ -1620,6 +1641,10 @@ SERVICE("audren:u", audren_u) {
         r->chst = calloc(r->voices, sizeof(ChanState));
         r->mix = calloc(r->nmix, sizeof(Mix));
         r->fx = calloc(r->effects ? r->effects : 1, sizeof(Effect));
+#ifdef MHXX_IPAD
+        r->effect_order = calloc(r->effects, sizeof *r->effect_order);
+        if (r->effects && !r->effect_order) FATAL("audren: effect order allocation failed\n");
+#endif
         if (audio_trace()) {
             r->vt = calloc(r->voices, sizeof *r->vt);
             trace_reset_second(&r->ts);
@@ -1703,6 +1728,9 @@ RT_ON_RESET(audio_reset) {
             if (r->stream) SDL_DestroyAudioStream(r->stream);
             if (r->wav) { wav_header(r->wav, r->wav_bytes); fclose(r->wav); }
             for (uint32_t m = 0; m < r->nmix; m++) free(r->mix[m].buf);
+#ifdef MHXX_IPAD
+            free(r->effect_order);
+#endif
             free(r->voice), free(r->chres), free(r->chst), free(r->mix), free(r->fx), free(r->vt);  // (reverb delay lines leak)
             free(r);
             g_rens[i] = NULL;

@@ -211,7 +211,7 @@ NVN(nvnBufferInitialize) {
 NVN(nvnBufferFinalize) { (void)c; }
 NVN(nvnBufferSetDebugLabel) { (void)c; }
 NVN(nvnBufferMap) { RET(G(uint64_t, A(0), 0)); }
-NVN(nvnBufferGetAddress) { RET64(G(uint64_t, A(0), 0)); }
+NVNS(nvnBufferGetAddress, "i") { RET64(G(uint64_t, A(0), 0)); }
 NVN(nvnBufferGetMemoryPool) { RET(G(uint64_t, A(0), 8)); }
 NVN(nvnBufferGetMemoryOffset) { RET(G(uint64_t, A(0), 0x10)); }
 NVN(nvnBufferGetSize) { RET(G(uint64_t, A(0), 0x18)); }
