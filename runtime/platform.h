@@ -41,6 +41,8 @@ void plat_sleep_until_ns(uint64_t t);      // precise wait for plat_now_ns() >= 
 void plat_init(void);
 bool plat_exe_path(char *buf, size_t size);
 unsigned long plat_process_id(void);
+// Non-blocking exclusive lock, held until exit. Treat any failure as read-only.
+bool plat_lock_file(const char *path);
 bool plat_wait_process(unsigned long pid); // Restart child waits for old host to release saves and logs.
 // Leaving the game: exit(code), but if its teardown (atexit: draining the GPU, the driver's own) hasn't ended the process
 // within 5 s, plat_hard_exit. A game closed from its window or menu stayed in the background, hung in that teardown

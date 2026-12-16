@@ -2323,6 +2323,7 @@ typedef struct {
     long src_off;           // program cache: where its sources are in programs.src (when src_saved)
     uint32_t vlen, flen;
     bool src_saved;
+    uint64_t live_code[2], live_cmax[2];  // current run's addresses for a cache repair, under ready_lock
     bool wanted;            // (under ready_lock) a draw needs it: a prewarm build goes on to make its modules
     struct Pipe *prewarm;   // pipelines of earlier runs to build once this is (pipeline cache)
     bool warm;              // prewarmed: warm its Metal library once built (warm_program)
@@ -2567,19 +2568,49 @@ static bool progcache_ready;
 static FILE *progcache_rf;  // reads dormant programs' sources back from programs.src (load_program; under progcache_rlock)
 static pthread_mutex_t progcache_rlock = PTHREAD_MUTEX_INITIALIZER;
 
-// A dormant program's sources, read back from programs.bin, then built (its SPIR-V is in cache/spirv: file reads).
-static void load_program(void *arg) {
-    Prog *p = arg;
+// The Apple warm-up key already covers both complete sources and their boundary. Reuse it so a
+// healthy cache survives the update. Validate on demand instead of scanning hundreds of MB at boot.
+static bool read_program_sources(Prog *p) {
     char *vs = malloc(p->vlen + 1), *fs = malloc(p->flen + 1);
     pthread_mutex_lock(&progcache_rlock);
-    bool ok = progcache_rf && !fseek(progcache_rf, p->src_off, SEEK_SET) && fread(vs, 1, p->vlen, progcache_rf) == p->vlen &&
-              fread(fs, 1, p->flen, progcache_rf) == p->flen;
+    bool ok = vs && fs && progcache_rf && !fseek(progcache_rf, p->src_off, SEEK_SET) &&
+              fread(vs, 1, p->vlen, progcache_rf) == p->vlen && fread(fs, 1, p->flen, progcache_rf) == p->flen;
     pthread_mutex_unlock(&progcache_rlock);
-    if (!ok) { free(vs); free(fs); set_state(&p->state, 2, p->t_req); prewarm_pipelines(p); return; }
-    vs[p->vlen] = fs[p->flen] = 0;
-    p->vi->msl = vs;
-    p->fi->msl = fs;
-    compile_program(p);
+    if (ok) {
+        vs[p->vlen] = fs[p->flen] = 0;
+        if (warm_key(vs, fs) == p->wk) {
+            p->vi->msl = vs;
+            p->fi->msl = fs;
+            return true;
+        }
+    }
+    free(vs);
+    free(fs);
+    return false;
+}
+
+// Only use an address supplied by this run's content-key lookup. The addresses in a disk record
+// can name unrelated memory at startup. Keep the attached pipelines until translation completes.
+static void repair_program(void *arg) {
+    Prog *p = arg;
+    memcpy(p->code, p->live_code, sizeof p->code);
+    memcpy(p->cmax, p->live_cmax, sizeof p->cmax);
+    free(p->vi);
+    free(p->fi);
+    p->vi = p->fi = NULL;
+    translate_program(p);
+}
+
+static void load_program(void *arg) {
+    Prog *p = arg;
+    if (read_program_sources(p)) { compile_program(p); return; }
+    LOG("[shader] damaged program %016llx, translating again on demand\n", (unsigned long long)p->ck);
+    pthread_mutex_lock(&ready_lock);
+    p->src_saved = false;
+    bool wanted = p->wanted;
+    if (!wanted) atomic_store(&p->state, 3);  // prog_want will supply the live addresses
+    pthread_mutex_unlock(&ready_lock);
+    if (wanted) run_translate(repair_program, p);
 }
 
 static void progcache_open(void) {
@@ -2599,22 +2630,28 @@ static void progcache_open(void) {
     uint64_t t0 = plat_now_ns();
     int n = 0, used = 0;
     long good = 0;
-    FILE *f = fopen(PROGCACHE_PATH, "r+b"), *sf = fopen(PROGSRC_PATH, "r+b");
+    const char *mode = g_vk.cache_readonly ? "rb" : "r+b";
+    FILE *f = fopen(PROGCACHE_PATH, mode), *sf = fopen(PROGSRC_PATH, mode);
     if (f && sf && fread(&fh, sizeof fh, 1, f) == 1 && !memcmp(&fh, &hdr, sizeof hdr)) {
         good = (long)sizeof hdr;
         fseek(sf, 0, SEEK_END);
-        uint64_t send = (uint64_t)ftell(sf);
+        long send = ftell(sf);
         ProgRec r;
         while (fread(&r, sizeof r, 1, f) == 1) {
             if (r.magic != PROGREC_MAGIC || r.size != sizeof r || r.vlen > (16u << 20) || r.flen > (16u << 20)) break;
-            if (r.src_off + r.vlen + r.flen > send) break;  // (its sources cut short by a killed run)
+            if (send < 0 || r.src_off > (uint64_t)send || r.vlen + r.flen > (uint64_t)send - r.src_off) break;
             good = ftell(f);
             long src = (long)r.src_off;
             Prog **slot = progcache_slot(r.ck, true);
-            if (!slot || *slot) continue;  // (a duplicate: translated twice in a run)
-            Prog *p = calloc(1, sizeof *p);
-            p->vi = malloc(sizeof *p->vi);
-            p->fi = malloc(sizeof *p->fi);
+            if (!slot) continue;
+            // The newest complete record supersedes an older damaged one after a repair.
+            Prog *p = *slot;
+            if (!p) {
+                *slot = p = calloc(1, sizeof *p);
+                p->vi = malloc(sizeof *p->vi);
+                p->fi = malloc(sizeof *p->fi);
+                n++;
+            }
             *p->vi = r.vi;
             *p->fi = r.fi;
             p->vi->msl = p->fi->msl = NULL;
@@ -2630,12 +2667,16 @@ static void progcache_open(void) {
             p->vkey = r.vkey;
             p->fkey = r.fkey;
             atomic_store(&p->state, 3);
-            *slot = p;
             tex_limit_check(p);
-            n++;
         }
-        fseek(f, good, SEEK_SET);
-        if (ftruncate(fileno(f), good)) {}  // (a record cut short by a killed run)
+        if (!g_vk.cache_readonly) {
+            fseek(f, good, SEEK_SET);
+            if (ftruncate(fileno(f), good)) {}  // (a record cut short by a killed run)
+        }
+    } else if (g_vk.cache_readonly) {
+        if (f) fclose(f);
+        if (sf) fclose(sf);
+        return;
     } else {
         if (f) fclose(f);
         if (sf) fclose(sf);
@@ -2644,11 +2685,16 @@ static void progcache_open(void) {
         if (f) fwrite(&hdr, sizeof hdr, 1, f);
     }
     if (!f || !sf) { if (f) fclose(f); if (sf) fclose(sf); return; }
-    fflush(f);
-    fseek(sf, 0, SEEK_END);
-    progcache_f = f;
-    progsrc_f = sf;
-    progcache_rf = fopen(PROGSRC_PATH, "rb");
+    if (g_vk.cache_readonly) {
+        fclose(f);
+        progcache_rf = sf;
+    } else {
+        fflush(f);
+        fseek(sf, 0, SEEK_END);
+        progcache_f = f;
+        progsrc_f = sf;
+        progcache_rf = fopen(PROGSRC_PATH, "rb");
+    }
     progcache_on = true;
     pipecache_init(&hdr);  // (attaches the recorded pipelines to their programs before these are built)
     plist_load();          // (and the shipped list's whose programs are in programs.bin)
@@ -2722,14 +2768,23 @@ static void progcache_store(Prog *p) {
 
 // A draw needs p (found in the program cache): a dormant one is loaded on the workers; one the prewarm is still
 // building goes on to make its modules.
-static void prog_want(Prog *p) {
-    bool load = false;
+static void prog_want(Prog *p, const uint64_t code[2], const uint64_t cmax[2]) {
+    bool load = false, repair = false;
     pthread_mutex_lock(&ready_lock);
-    p->wanted = true;
-    if (atomic_load(&p->state) == 3) { atomic_store(&p->state, 0); load = true; }
+    if (!p->wanted) {
+        memcpy(p->live_code, code, sizeof p->live_code);
+        memcpy(p->live_cmax, cmax, sizeof p->live_cmax);
+        p->wanted = true;
+    }
+    if (atomic_load(&p->state) == 3) {
+        atomic_store(&p->state, 0);
+        if (p->src_saved) load = true;
+        else repair = true;
+    }
     pthread_mutex_unlock(&ready_lock);
     if (!atomic_load(&p->state)) p->t_req = plat_now_ns();
     if (load) run_program(load_program, p);
+    if (repair) run_translate(repair_program, p);
 }
 
 // ---- prewarm: the game makes all its programs at start-up (nvnProgramSetShaders, ~6300 vertex / fragment pairs
@@ -2892,7 +2947,7 @@ static Prog *get_program(NvnProgram *np, ShaderKey *vkey, ShaderKey *fkey) {
             prog_tab[slot].key = h;
             prog_tab[slot].prog = q;
             stat_prog_cached++;
-            prog_want(q);
+            prog_want(q, code, cmax);
             return q;
         }
     }
@@ -3007,7 +3062,7 @@ static void pipecache_init(const CacheHeader *hdr) {
     CacheHeader fh;
     int n = 0;
     long good = 0;
-    FILE *f = fopen(PIPECACHE_PATH, "r+b");
+    FILE *f = fopen(PIPECACHE_PATH, g_vk.cache_readonly ? "rb" : "r+b");
     if (f && fread(&fh, sizeof fh, 1, f) == 1 && !memcmp(fh.magic, "MHGUPRG", 8) && fh.stamp == pipecache_stamp(hdr)) {
         good = (long)sizeof fh;
         PipeRec r;
@@ -3025,11 +3080,14 @@ static void pipecache_init(const CacheHeader *hdr) {
             (*c)->prewarm = pp;
             n++;
         }
-        fseek(f, good, SEEK_SET);
-        if (ftruncate(fileno(f), good)) {}
+        if (g_vk.cache_readonly) { fclose(f); f = NULL; }
+        else {
+            fseek(f, good, SEEK_SET);
+            if (ftruncate(fileno(f), good)) {}
+        }
     } else {
         if (f) fclose(f);
-        f = fopen(PIPECACHE_PATH, "wb");
+        f = g_vk.cache_readonly ? NULL : fopen(PIPECACHE_PATH, "wb");
         fh = *hdr;
         fh.stamp = pipecache_stamp(hdr);
         if (f) fwrite(&fh, sizeof fh, 1, f);
@@ -3199,7 +3257,7 @@ static void plist_drain(void) {
             if (c) { have = *c; if (!have) *c = p = calloc(1, sizeof *p); }
             pthread_mutex_unlock(&progcache_lock);
             if (have) {
-                prog_want(have);  // (a dormant one is loaded)
+                prog_want(have, q[j].code, q[j].cmax);  // (a dormant one is loaded)
                 plist_attach(have, r);
                 continue;
             }
@@ -3429,7 +3487,7 @@ static void warmed_init(void) {
     long from = n > WARMED_TAB / 2 ? n - WARMED_KEEP : 0;
     for (long i = from; i < n; i++) warmed_has(keys[i], true);
     // written again whole: without what was cut short or left out (warmed_f is set after: not written twice)
-    f = fopen(WARMED_PATH, "wb");
+    f = g_vk.cache_readonly ? NULL : fopen(WARMED_PATH, "wb");
     if (f) {
         fwrite(&hdr, sizeof hdr, 1, f);
         if (n > from) fwrite(keys + from, sizeof *keys, (size_t)(n - from), f);

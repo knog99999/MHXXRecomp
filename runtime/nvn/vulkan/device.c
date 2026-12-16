@@ -369,7 +369,11 @@ static void create_device(void) {
     // minutes. macOS keeps compiled shaders itself, and the shader warm-up (exec.c) fills its cache in the background.
     size_t sz = 0;
     void *data = NULL;
-    if (g_vk.portability && remove("cache/vk_pipelines.bin") == 0)
+    mkdir("cache", 0755);
+    g_vk.cache_readonly = !plat_lock_file("cache/lock");
+    if (g_vk.cache_readonly) LOG("[vk] cache lock unavailable, using shader caches read-only\n");
+    else mkdir("cache/spirv", 0755);
+    if (!g_vk.cache_readonly && g_vk.portability && remove("cache/vk_pipelines.bin") == 0)
         LOG("[vk] cache/vk_pipelines.bin removed: MoltenVK compiled all of it before the first frame\n");
     FILE *fp = g_vk.portability ? NULL : fopen("cache/vk_pipelines.bin", "rb");
     if (fp) {
@@ -389,7 +393,7 @@ static void create_device(void) {
 }
 
 static void pipeline_cache_save(void) {
-    if (g_vk.portability) return;  // (create_device: no file under MoltenVK)
+    if (g_vk.portability || g_vk.cache_readonly) return;  // (create_device: no file under MoltenVK)
     size_t sz = 0;
     if (vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, NULL) != VK_SUCCESS || !sz) return;
     void *data = malloc(sz);

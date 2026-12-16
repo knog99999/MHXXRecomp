@@ -165,6 +165,12 @@ _Noreturn void plat_exit(int code) {
     exit(code);
 }
 
+bool plat_lock_file(const char *path) {
+    // No sharing. Windows closes the handle on exit, including an abnormal exit.
+    return CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL)
+           != INVALID_HANDLE_VALUE;
+}
+
 bool plat_exe_path(char *buf, size_t size) {
     DWORD n = GetModuleFileNameA(NULL, buf, (DWORD)size);
     return n > 0 && n < size;

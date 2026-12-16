@@ -449,6 +449,16 @@ static TexBackend *tex_backend(NvnTexture *t) {
 
 void backend_texture_destroyed(NvnTexture *t) {
     vk_lock();
+    // A pool may outlive a texture across area loads. Leave the slot empty (the renderer's fallback)
+    // before nvnTextureFinalize frees t, including aliases in other pools.
+    extern NvnDescPool *g_texture_pools[64];
+    for (int i = 0; i < 64; i++) {
+        NvnDescPool *pool = g_texture_pools[i];
+        if (!pool) continue;
+        NvnTexEntry *slots = pool->entries;
+        for (int j = 0; j < pool->count; j++)
+            if (slots[j].tex == t) slots[j].tex = NULL;
+    }
     TexBackend *b = t->backend;
     if (b) {
         buttonicons_forget(b);
