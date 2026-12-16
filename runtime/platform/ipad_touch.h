@@ -3,14 +3,14 @@
 #pragma once
 #include <SDL3/SDL_events.h>
 
-typedef enum { IPAD_NONE, IPAD_MENU, IPAD_CLOUD, IPAD_CLICK, IPAD_SCROLL } IpadAction;
+typedef enum { IPAD_NONE, IPAD_MENU, IPAD_CLOUD, IPAD_CLICK, IPAD_SCROLL, IPAD_RESUME } IpadAction;
 
 typedef struct {
     SDL_FingerID finger;
     Uint64 start;
     float x, y, last_y, scroll;
     int contacts;
-    bool cancelled, menu, moved;
+    bool cancelled, menu, moved, paused;
 } IpadTouch;
 
 static inline IpadAction ipad_corner(float x, float y) {
@@ -19,7 +19,7 @@ static inline IpadAction ipad_corner(float x, float y) {
     return x > .91f ? IPAD_CLOUD : IPAD_NONE;
 }
 
-static inline IpadAction ipad_touch_action(IpadTouch *t, const SDL_TouchFingerEvent *e, bool menu) {
+static inline IpadAction ipad_touch_action(IpadTouch *t, const SDL_TouchFingerEvent *e, bool menu, bool paused) {
     if (e->type == SDL_EVENT_FINGER_DOWN) {
         if (t->contacts) {
             ++t->contacts;
@@ -27,12 +27,13 @@ static inline IpadAction ipad_touch_action(IpadTouch *t, const SDL_TouchFingerEv
             return IPAD_NONE;
         }
         *t = (IpadTouch){.finger=e->fingerID, .start=e->timestamp, .x=e->x, .y=e->y,
-                         .last_y=e->y, .contacts=1, .menu=menu};
+                         .last_y=e->y, .contacts=1, .menu=menu, .paused=paused};
         return IPAD_NONE;
     }
     if (!t->contacts) return IPAD_NONE;
     if (e->type != SDL_EVENT_FINGER_MOTION) --t->contacts;
-    if (t->cancelled || e->fingerID != t->finger || e->type == SDL_EVENT_FINGER_CANCELED || menu != t->menu) {
+    if (t->cancelled || e->fingerID != t->finger || e->type == SDL_EVENT_FINGER_CANCELED ||
+        menu != t->menu || paused != t->paused) {
         t->cancelled = true;
         return IPAD_NONE;
     }
@@ -47,5 +48,7 @@ static inline IpadAction ipad_touch_action(IpadTouch *t, const SDL_TouchFingerEv
     IpadAction corner = ipad_corner(t->x, t->y);
     if (corner != ipad_corner(e->x, e->y)) return IPAD_NONE;
     if (corner == IPAD_MENU) return IPAD_MENU;
-    return menu ? IPAD_CLICK : corner;
+    if (menu) return IPAD_CLICK;
+    if (paused && corner == IPAD_NONE) return IPAD_RESUME;
+    return corner;
 }

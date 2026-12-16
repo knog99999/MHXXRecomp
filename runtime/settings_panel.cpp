@@ -6,6 +6,7 @@
 #include "app_actions.h"
 #include "cheats.h"
 #include "overlay.h"
+#include "pause.h"
 #include "keymap.h"
 #include "modorder.h"
 #include "net/net.h"
@@ -374,6 +375,13 @@ bool equal(const Config &a, const Config &b) {
     SAME(ui_anchor);
     SAME(korean_font);
     SAME(background_input);
+    SAME(left_deadzone);
+    SAME(right_deadzone);
+    SAME(stick_smoothing);
+    SAME(stop_stale_rumble);
+    SAME(sprint_sheathe);
+    SAME(chord_rxa);
+    SAME(fix_walk_cycle);
     SAME(combo_window);
     SAME(volume);
     SAME(mute_in_background);
@@ -1007,6 +1015,13 @@ void reset_section() {
 #endif
         c.menu_chord = f.menu_chord;
         c.gyro = f.gyro;
+        c.left_deadzone = f.left_deadzone;
+        c.right_deadzone = f.right_deadzone;
+        c.stick_smoothing = f.stick_smoothing;
+        c.stop_stale_rumble = f.stop_stale_rumble;
+        c.sprint_sheathe = f.sprint_sheathe;
+        c.chord_rxa = f.chord_rxa;
+        c.fix_walk_cycle = f.fix_walk_cycle;
         c.combo_window = f.combo_window;
         c.mouse_sensitivity = f.mouse_sensitivity;
         SDL_strlcpy(c.chat_key, f.chat_key, sizeof c.chat_key);
@@ -1289,6 +1304,11 @@ void counter_rows(std::vector<Row> &r, Config &c) {
 #endif
 #endif
 }
+void pause_row(std::vector<Row> &r) {
+    action(r, "pause", pause_wanted() ? tr("Resume game") : tr("Pause game"), []() { pause_toggle(); });
+    r.back().help = tr("Offline only. Unavailable during saves, in a hub or during Hunter Search. Keyboard shortcut: F6.");
+}
+
 void frame_limit(std::vector<Row> &r, Config &c) {
     number(r, "fps", "Frame rate limit", &c.fps, (int)lo("FPS"), (int)hi("FPS"), 1, ini("FPS"));
     {  // left / right: one frame per second more or less; Confirm: the common ones
@@ -1363,6 +1383,7 @@ void ipad_display(std::vector<Row> &r, Config &c) {
     header(r, "ipad.current", fmt("Current 3D resolution   %d×%d", g_config.render_w, g_config.render_h));
     frame_limit(r, c);
     r.back().help = tr("Tap 30 or 60, then save to apply immediately. Tap the label for more limits.");
+    pause_row(r);
 
     static constexpr int sizes[][2] = {{0, 0}, {1280, 800}, {1440, 900}, {1920, 1200}};
     constexpr int custom = (int)std::size(sizes);
@@ -1589,6 +1610,9 @@ std::vector<Row> main_rows() {
             r, "koreanfont", "Korean font", c.korean_font, {"Paperlogy", tr("Korean patch's")},
             [](int v) { c.korean_font = v; }, ini("KoreanFont"));
         r.back().help = tr("With the Korean patch: its Hangul drawn again, sharp, from the font Paperlogy (the MHGU Korean patch's). Takes effect at the next start.");
+#ifndef MHXX_IPAD
+        pause_row(r);
+#endif
         break;
     case 1:
 #ifdef MHXX_IPAD
@@ -1688,6 +1712,18 @@ std::vector<Row> main_rows() {
 #ifndef MHXX_IPAD
         add_bool(r, "background", "Background input", &c.background_input, ini("BackgroundInput"));
 #endif
+        add_bool(r, "hunt.sprint", "L3 sprint and sheathe", &c.sprint_sheathe, ini("SprintSheathes"));
+        r.back().help = tr("Hold L3 to sheathe and sprint during hunts. R and ZR keep their usual actions.");
+        add_choice(r, "hunt.rxa", "R + X + A shortcut", c.chord_rxa, {tr("Off"), "R3", "F5"},
+                   [](int v) { c.chord_rxa = v; }, ini("ChordRXA"));
+        r.back().help = tr("Replaces the selected stick click in a hunt. F5 needs a keyboard.");
+        number(r, "stick.left", "Left stick dead zone (%)", &c.left_deadzone, 0, 90, 1, ini("LeftStickDeadzone"));
+        number(r, "stick.right", "Right stick dead zone (%)", &c.right_deadzone, 0, 90, 1, ini("RightStickDeadzone"));
+        add_bool(r, "stick.smoothing", "Camera inertia", &c.stick_smoothing, ini("StickCameraSmoothing"));
+        r.back().help = tr("Turn off to stop the hunt camera when you release the right stick. Aiming stays unchanged.");
+        add_bool(r, "rumble.stop", "Stop stuck vibration", &c.stop_stale_rumble, ini("StopStaleRumble"));
+        add_bool(r, "walk.fix", "Smooth village walking", &c.fix_walk_cycle, ini("FixWalkCycle"));
+        r.back().help = tr("Applies the next time the village animation loads. Custom animations are preserved.");
         add_choice(r, "combo", "Combo input window", c.combo_window, {tr("Lenient"), tr("Strict")},
                    [](int v) { c.combo_window = v; }, ini("ComboInputWindow"));
 #ifdef MHXX_IPAD

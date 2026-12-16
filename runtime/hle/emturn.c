@@ -43,3 +43,10 @@ float emturn_div(uint32_t en, float a, float b, float half_step) {
     if (off() || !(half_step > 0.0f && half_step < 1.0f)) return carry_for(en, q, false);
     return carry_for(en, q * half_step * half_step, true);
 }
+
+// Akantor: turn once per update, scaled by the monster's step at +0x1c (MHXX 0x1032938).
+float emturn_per_update(uint32_t en, float a, float b) {
+    float q = a / b, half_step = LDF(en + 0x1cu) * 0.5f;
+    if (off() || !(half_step > 0.0f && half_step < 1.0f)) return carry_for(en, q, false);
+    return carry_for(en, q * half_step, true);
+}

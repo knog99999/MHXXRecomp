@@ -210,7 +210,8 @@ typedef struct {
 
 static struct {
     pthread_mutex_t mu;
-    int state, reason;
+    _Atomic int state;
+    int reason;
     uint8_t info[NETINFO_SIZE];
     uint32_t own_ip, subnet;
     uint8_t mac[6];
@@ -446,6 +447,14 @@ static Hello make_hello(bool scan_only, const uint8_t *user_name) {
 // ---- the virtual network's packets (vsock.c -> here)
 uint32_t ldn_own_ip(void) { return L.own_ip; }
 uint32_t ldn_broadcast_ip(void) { return L.subnet ? L.subnet | 0xFF : 0xFFFFFFFFu; }
+// Hunter Search periodically closes and reopens its connection.
+static uint64_t last_network_ns;
+bool ldn_offline(void) {
+    int state = L.state;
+    uint64_t left = __atomic_load_n(&last_network_ns, __ATOMIC_ACQUIRE);
+    return (state == ST_NONE || state == ST_INITIALIZED) && (!left || plat_now_ns() - left >= 15000000000ull);
+}
+
 bool ldn_net_up(void) { return L.state == ST_AP_CREATED || L.state == ST_STATION_CONNECTED; }
 bool ldn_hosting(void) { return L.state == ST_AP_CREATED; }
 int ldn_players(uint32_t *ips, char (*names)[33], int max) {
@@ -1516,6 +1525,7 @@ HLE_FUNC("_ZN2nn3ldn10InitializeEv", ldn_initialize) { NTRACE();
 
 static void to_initialized(void) {
     int st = L.state;
+    if (st > ST_INITIALIZED) __atomic_store_n(&last_network_ns, plat_now_ns(), __ATOMIC_RELEASE);
     if (st == ST_AP_CREATED || st == ST_ACCESS_POINT) host_stop(DR_DESTROYED_BY_USER);
     if (st == ST_STATION_CONNECTED || st == ST_STATION || st == ST_ERROR) station_leave();
     if (st == ST_AP_CREATED) vsock_network_down();

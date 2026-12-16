@@ -167,6 +167,19 @@ MHXX_PATCHES = {
     # instruction; GU 0x5d6e74) for its end (0x5d327c, `ldrh r0, [r5]`; GU 0x5d6fc4)
     ('main', 0x5d312c): (0xE5940018, '{ extern int stageview_skip_push(uint32_t); if (stageview_skip_push(c->r[5])) '
                          'goto L_5d327c; c->r[0] = LD32(c->r[4] + 0x18u); }'),
+    # 30 Hz movement and aiming. GU 1.4.0 to XX 1.5.1 locations verified against the expected instruction.
+    # GU 0x103e0d0
+    ('main', 0x1032938): (0xEE810A00, '{ extern float emturn_per_update(uint32_t, float, float); '
+                          'c->v.f[0] = emturn_per_update(c->r[4], c->v.f[2], c->v.f[0]); }'),
+    # GU 0x49430c
+    ('main', 0x49126c): (0xEEB03A04, '{ extern float plcarry_push(uint32_t); c->v.f[6] = plcarry_push(c->r[4]); }'),
+    # GU 0x490380
+    ('main', 0x48d2e0): (0xEEB03A04, '{ extern float plcarry_push(uint32_t); c->v.f[6] = plcarry_push(c->r[4]); }'),
+    # GU 0x4a1894
+    ('main', 0x49e7f4): (0xEE310A00, '{ extern float ballista_aim_add(uint32_t, float, float); '
+                         'c->v.f[0] = ballista_aim_add(c->r[4], c->v.f[2], c->v.f[0]); }'),
+    # GU 0x1308838
+    ('main', 0x12fd0c0): (0xED800A05, '{ extern void emjump_launch(Cpu *); emjump_launch(c); }'),
 }
 # Monster jumps: every GU_EMJUMP store is in MHXX 0xb798 lower, the same words (checked word for word, each group).
 MHXX_EMJUMP = [(a - 0xb798, kind, axis, jerk) for a, kind, axis, jerk in GU_EMJUMP]

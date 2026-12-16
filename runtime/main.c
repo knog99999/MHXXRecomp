@@ -89,11 +89,17 @@ static void boot(const char *root) {
     kernel_init();
     dispatch_init();
     mods_patch_code();  // (the mods' patches of the game's code: runtime/mods.c)
+    save_guard_init();
     forge_init();  // (Forge plugins in the mods: runtime/forge.c)
     hpscale_init();  // (large monster HP by the number of hunters: runtime/hle/hpscale.c)
     villagehub_init();  // (Village quests at the Hub / Pub counter: runtime/hle/villagehub.c)
     title_exit_init();  // (B on the title's Main Menu asks to quit: runtime/hle/title_exit.c)
     questskip_init();  // (R3 after a quest's clear returns at once: runtime/hle/questskip.c)
+    hunt_controls_init();
+    shellstep_init();
+    pushstep_init();
+    emjump_init();
+    walkcycle_init();
     atkstep_init();  // (attack windows at high frame rates: runtime/hle/atkstep.c)
     rewardbox_init();  // (A held on the Reward Box: runtime/hle/rewardbox.c)
     urgentcredit_init();  // (Urgent quests count for all who clear them: runtime/hle/urgentcredit.c)

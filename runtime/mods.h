@@ -28,11 +28,17 @@ void mods_patch_code(void);  // then the patches of main's and sdk's code: once 
 // The mods' exefs/<name> (a subsdk): its path in path, and the mod's name (the last mod that has one); NULL: none.
 // skip: a file to pass over (and its mod's name), else NULL.
 const char *mods_exefs_file(const char *name, char *path, size_t n, bool (*skip)(const char *path, const char *mod));
+void save_guard_init(void);  // serialize save commits with write handles on the same mount
 void forge_init(void);  // Forge plugins from the mods' RomFS (runtime/forge.c): before the game starts
 void hpscale_init(void);  // large monster HP by the number of hunters (runtime/hle/hpscale.c)
 void villagehub_init(void);  // Village quests at the Hub / Pub counter (runtime/hle/villagehub.c)
 void title_exit_init(void);  // B on the title's Main Menu asks to quit (runtime/hle/title_exit.c)
 void questskip_init(void);  // R3 after a quest's clear returns at once (runtime/hle/questskip.c)
+void hunt_controls_init(void);
+void shellstep_init(void);
+void pushstep_init(void);
+void emjump_init(void);
+void walkcycle_init(void);
 void atkstep_init(void);  // attack windows tested first and last where the 30 fps game tests them (runtime/hle/atkstep.c)
 void rewardbox_init(void);  // A held on the quest Reward Box sends the items (runtime/hle/rewardbox.c)
 void urgentcredit_init(void);  // Urgent quests count for all who clear them (runtime/hle/urgentcredit.c)

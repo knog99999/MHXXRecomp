@@ -3,6 +3,7 @@
 // accepted but inert. The SDK's own hid client (shared memory, applet resource) is never used.
 #include <string.h>
 
+#include "../config.h"
 #include "../hle.h"
 #include "../kernel.h"
 #include "chat.h"
@@ -169,9 +170,20 @@ HLE_FUNC("_ZN2nn3hid21GetSixAxisSensorStateEPNS0_18SixAxisSensorStateERKNS0_19Si
 
 // ---- vibration: the SDK's vibration player / mixer graph stays recompiled and sends its values every 5 ms through
 // hid SendVibrationValues (runtime/services/misc.c), which sets the rumble the window loop gives the controller.
-static volatile uint32_t g_rumble;
-void input_set_rumble(uint16_t low, uint16_t high) { __atomic_store_n(&g_rumble, (uint32_t)low << 16 | high, __ATOMIC_RELAXED); }
-uint32_t input_rumble(void) { return __atomic_load_n(&g_rumble, __ATOMIC_RELAXED); }
+// Pair the strength with its last refresh. The game renews even a constant rumble every ~5 ms.
+static uint64_t g_rumble;
+void input_set_rumble(uint16_t low, uint16_t high) {
+    uint64_t ms = plat_now_ns() / 1000000ull;
+    __atomic_store_n(&g_rumble, (ms << 32) | ((uint32_t)low << 16) | high, __ATOMIC_RELEASE);
+}
+uint32_t input_rumble(void) {
+    uint64_t sample = __atomic_load_n(&g_rumble, __ATOMIC_ACQUIRE);
+    if (!(uint32_t)sample || !config_live_stop_stale_rumble()) return (uint32_t)sample;
+    uint32_t ms = (uint32_t)(plat_now_ns() / 1000000ull);
+    if ((uint32_t)(ms - (uint32_t)(sample >> 32)) < 250) return (uint32_t)sample;
+    if (__atomic_compare_exchange_n(&g_rumble, &sample, 0, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return 0;
+    return (uint32_t)sample;  // the mixer refreshed it during the check
+}
 HLE_FUNC("_ZN2nn3hid25InitializeVibrationDeviceERKNS0_21VibrationDeviceHandleE", hid_init_vibration) { (void)c; }
 HLE_FUNC("_ZN2nn3hid25GetVibrationDeviceHandlesEPNS0_21VibrationDeviceHandleEiRKjNS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", hid_vibration_handles) {
     int n = (int)ARG(1) < 2 ? (int)ARG(1) : 2;

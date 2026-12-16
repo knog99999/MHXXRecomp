@@ -235,11 +235,10 @@ bool plat_wait_process(unsigned long pid) {
 
 bool plat_lock_file(const char *path) {
     int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-    if (fd < 0) return true;
+    if (fd < 0) return false;
     if (!flock(fd, LOCK_EX | LOCK_NB)) return true;  // (fd stays open: the lock goes with the process)
-    int e = errno;
     close(fd);
-    return e != EWOULDBLOCK;
+    return false;
 }
 
 bool plat_exe_path(char *buf, size_t size) {

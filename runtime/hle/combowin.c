@@ -28,7 +28,7 @@
 #include "../hle.h"
 
 #define G_SYSTEM  A_G_SYSTEM   // engine system object *: +0x68 the frame step in 60 fps frames
-#define G_OPTIONS 0x1ab9218u   // options object *: +0x446e 0: R is the modifier button, else ZR (GU 0x1a97f78)
+#define G_OPTIONS A_HUNT_OPTIONS   // options object *: +0x446e 0: R is the modifier button, else ZR (GU 0x1a97f78)
 #define PL_LOCAL  0x13ccu     // player: bit 0 the local player's
 #define PL_HELD   0x13f4u     // player: u16 buttons held
 #define PL_NEW    0x13f8u     // player: u16 buttons newly pressed

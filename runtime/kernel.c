@@ -10,6 +10,7 @@
 #include "kernel.h"
 #include "forge.h"
 #include "platform.h"
+#include "pause.h"
 #ifdef MHXX_IPAD
 #include "platform/ipad_pacing.h"
 #endif
@@ -82,7 +83,7 @@ void kernel_signal(KObject *o) {
 
 // ------------------------------------------------------------------ time
 uint64_t rt_ticks(void) {  // 19.2 MHz system tick
-    uint64_t ns = plat_now_ns();  // (ns * 12 / 625 without a 128-bit division: called all the time)
+    uint64_t ns = pause_clock_ns();  // (ns * 12 / 625 without a 128-bit division: called all the time)
     return ns / 625 * 12 + ns % 625 * 12 / 625;
 }
 
@@ -309,7 +310,9 @@ static uint32_t block_current(int64_t timeout_ns) {
     while (t->wait_kind != WAIT_NONE) {
         if (g_rt_unwind) { t->wait_kind = WAIT_NONE; t->wait_result = R_CANCELLED; break; }
         if (t->cancel) { t->cancel = false; t->wait_kind = WAIT_NONE; t->wait_result = R_CANCELLED; break; }
-        if (!kwait(timeout_ns, &ts)) { t->wait_kind = WAIT_NONE; t->wait_result = R_TIMEOUT; break; }
+        // A wake can hand us the mutex at the deadline even if pthread_cond_timedwait reports a timeout.
+        // Preserve that handoff, or the SDK will try to acquire the same mutex a second time.
+        if (!kwait(timeout_ns, &ts) && t->wait_kind != WAIT_NONE) { t->wait_kind = WAIT_NONE; t->wait_result = R_TIMEOUT; break; }
     }
     waitlist_remove(t);
     return t->wait_result;

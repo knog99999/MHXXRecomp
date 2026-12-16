@@ -306,6 +306,23 @@ all: $(EXE) $(if $(GEN_SRC),$(GAMELIB)) $(if $(filter windows,$(PLATFORM)),bundl
 endif
 
 ifeq ($(PLATFORM),darwin)
+# Synthetic guest RAM and local files only. No device, game installation or iCloud access.
+GAMEPLAY_TEST_SRC := $(addprefix runtime/hle/,$(addsuffix .c,atkstep shellstep pushstep emjump emturn plcarry ballista \
+                     hunt_controls input mousecam walkcycle))
+.PHONY: test-gameplay
+test-gameplay: tests/test_gameplay.c runtime/pause.c $(GAMEPLAY_TEST_SRC)
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -include tests/gameplay_ram.h -Wl,-dead_strip $^ -o $(O)/settings-test/test-gameplay
+	$(O)/settings-test/test-gameplay
+
+.PHONY: test-runtime-stability
+test-runtime-stability: $(O)/rt/nvn/vulkan/textures.o $(O)/rt/platform/darwin.o
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -Wl,-dead_strip tests/test_runtime_stability.c $^ $(TEST_LDFLAGS) $(AV_LIBS) -o $(O)/settings-test/test-runtime-stability
+	$(O)/settings-test/test-runtime-stability
+	$(CC) $(RTFLAGS) -Wl,-dead_strip tests/test_save_guard.c -o $(O)/settings-test/test-save-guard
+	$(O)/settings-test/test-save-guard
+
 # Exercise the version frames without opening a LAN socket or contacting the hub.
 .PHONY: test-ldn-compat
 test-ldn-compat:
@@ -341,6 +358,12 @@ test-ipad-power:
 	@mkdir -p $(O)/settings-test
 	$(CC) -O2 -Wall -Wextra $(OSFLAGS) -Wl,-dead_strip -fobjc-arc -DMHXX_IPAD -framework Foundation -Iruntime tests/test_ipad_power.m runtime/nvn/nvn_args.c runtime/config.c runtime/platform/darwin.c -o $(O)/settings-test/test-ipad-power
 	$(O)/settings-test/test-ipad-power
+
+.PHONY: test-ipad-pause
+test-ipad-pause:
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -DMHXX_IPAD tests/test_ipad_pause.c runtime/pause.c -o $(O)/settings-test/test-ipad-pause
+	$(O)/settings-test/test-ipad-pause
 
 .PHONY: test-ipad-touch
 test-ipad-touch:

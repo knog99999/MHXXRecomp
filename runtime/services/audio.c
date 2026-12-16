@@ -10,6 +10,7 @@
 #include "../hle.h"
 #include "../ipc.h"
 #include "../config.h"
+#include "../pause.h"
 #ifdef MHXX_IPAD
 #include "ipad_effects.h"
 #endif
@@ -1181,7 +1182,8 @@ static void *renderer_tick(void *arg) {
         }
         int64_t queued = r->stream && r->vt ? SDL_GetAudioStreamQueued(r->stream) / (2 * (int)sizeof(float)) : -1;
         pthread_mutex_lock(&r->lock);
-        if (r->state == 0) {
+        bool held = pause_held();
+        if (r->state == 0 && !held) {
             double t0 = r->vt ? now_ms() : 0;
             render_frame(r, out);
             r->elapsed_frames++;
@@ -1198,7 +1200,7 @@ static void *renderer_tick(void *arg) {
         }
         TraceStats snap;
         uint32_t open = 0;
-        int report = r->vt && r->state == 0 && ++r->ts.frames >= r->sample_rate / N;
+        int report = r->vt && r->state == 0 && !held && ++r->ts.frames >= r->sample_rate / N;
         if (report) {
             snap = r->ts, trace_reset_second(&r->ts);
             for (uint32_t i = 0; i < r->voices; i++) open += r->vt[i].open;
@@ -1220,7 +1222,7 @@ static void *renderer_tick(void *arg) {
                 open, snap.playing_max, snap.started, snap.skipped, snap.silent, snap.cut);
         }
         if (r->stream) { apply_gain(r->stream); SDL_PutAudioStreamData(r->stream, out, frame_bytes); }
-        if (r->wav && r->state == 0) {
+        if (r->wav && r->state == 0 && !held) {
             fwrite(out, 1, frame_bytes, r->wav);
             r->wav_bytes += frame_bytes;
             if ((r->elapsed_frames & 255) == 0) { wav_header(r->wav, r->wav_bytes); fflush(r->wav); }

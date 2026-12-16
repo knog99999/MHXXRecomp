@@ -217,13 +217,13 @@ bool fnhook_entry_word(uint32_t pc, uint32_t *w) {
 // ---- function hooks (rt.h)
 uint8_t g_fnhook[HLE_BASE >> 5] = {0};  // keep this large array out of Mach-O common symbol alignment inference
 #define MAX_HOOKS 1024
-static struct { uint32_t addr, detour; } hooks[MAX_HOOKS];
+static struct { uint32_t addr, detour; HostFn outer; } hooks[MAX_HOOKS];
 static struct { uint32_t at, addr; bool original; } tramps[MAX_HOOKS];
 static int nhooks, ntramps;
 static pthread_mutex_t hook_lock = PTHREAD_MUTEX_INITIALIZER;
 static __thread uint32_t t_hook_bypass;  // the next entry of this function runs it (the hook's original)
 
-bool fnhook_set(uint32_t addr, uint32_t detour) {
+static bool set_hook(uint32_t addr, uint32_t detour, HostFn outer, bool host) {
     if (addr >= HLE_BASE || !dispatch_lookup(addr)) {
         LOG("[hook] %08x is not the start of a recompiled function: not hooked\n", addr);
         return false;
@@ -240,20 +240,36 @@ bool fnhook_set(uint32_t addr, uint32_t detour) {
         hooks[i].addr = addr;
         __atomic_store_n(&nhooks, nhooks + 1, __ATOMIC_RELEASE);
     }
-    __atomic_store_n(&hooks[i].detour, detour, __ATOMIC_RELEASE);
+    if (host) __atomic_store_n(&hooks[i].outer, outer, __ATOMIC_RELEASE);
+    else __atomic_store_n(&hooks[i].detour, detour, __ATOMIC_RELEASE);
     uint8_t bit = (uint8_t)(1u << ((addr >> 2) & 7));
-    if (detour) __atomic_fetch_or(&g_fnhook[addr >> 5], bit, __ATOMIC_RELEASE);
+    if (hooks[i].outer || hooks[i].detour) __atomic_fetch_or(&g_fnhook[addr >> 5], bit, __ATOMIC_RELEASE);
     else __atomic_fetch_and(&g_fnhook[addr >> 5], (uint8_t)~bit, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&hook_lock);
     interp_code_changed();  // (code_word reads the bit)
     return true;
 }
 
-uint32_t fnhook_get(uint32_t addr) {
+bool fnhook_set(uint32_t addr, uint32_t detour) { return set_hook(addr, detour, NULL, false); }
+bool fnhook_set_outer(uint32_t addr, HostFn outer) { return set_hook(addr, 0, outer, true); }
+
+static int hook_index(uint32_t addr) {
     int n = __atomic_load_n(&nhooks, __ATOMIC_ACQUIRE);
     for (int i = 0; i < n; i++)
-        if (hooks[i].addr == addr) return __atomic_load_n(&hooks[i].detour, __ATOMIC_ACQUIRE);
-    return 0;
+        if (hooks[i].addr == addr) return i;
+    return -1;
+}
+
+uint32_t fnhook_get(uint32_t addr) {
+    int i = hook_index(addr);
+    return i < 0 ? 0 : __atomic_load_n(&hooks[i].detour, __ATOMIC_ACQUIRE);
+}
+
+void fnhook_call_next(Cpu *c, uint32_t addr) {
+    uint32_t next = fnhook_get(addr);
+    if (!next) { fnhook_call_original(c, addr); return; }
+    c->pc = next;
+    rt_dispatch(c);
 }
 
 int fnhook_enter(Cpu *c, uint32_t addr) {
@@ -261,7 +277,11 @@ int fnhook_enter(Cpu *c, uint32_t addr) {
         t_hook_bypass = 0;
         return 0;
     }
-    uint32_t detour = fnhook_get(addr);
+    int i = hook_index(addr);
+    if (i < 0) return 0;
+    HostFn outer = __atomic_load_n(&hooks[i].outer, __ATOMIC_ACQUIRE);
+    if (outer) { outer(c); return 1; }
+    uint32_t detour = __atomic_load_n(&hooks[i].detour, __ATOMIC_ACQUIRE);
     if (!detour) return 0;
     if (plugin_trace > 0 && detour >= PLUGIN_BASE && detour < PLUGIN_END) {
         static uint16_t calls[64];
