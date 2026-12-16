@@ -13,6 +13,9 @@
 #include "config.h"
 #include "rt.h"
 
+#if defined(MHXX_IPAD) && !__has_include(<opus/opus.h>)
+#error The iPad build requires the device Opus headers from ipad-deps
+#endif
 #if !__has_include(<opus/opus.h>)  // (built without Opus: voice chat off, the test says so)
 static char g_error[] = "Opus didn't start";
 void voice_tick(void) {}
@@ -85,7 +88,8 @@ static OpusEncoder *g_enc;
 static DenoiseState *g_denoise;  // (RNNoise: 480 samples at 48 kHz a call, VOICE_FRAME; the voice thread's)
 #endif
 static Speaker g_spk[SPEAKERS];
-static char g_error[96];
+// The menu can read a permission or device error while the game thread opens audio.
+static _Atomic(const char *) g_error = "";
 
 static SDL_Mutex *lock(void) {
     static SDL_SpinLock once;
@@ -236,6 +240,15 @@ static int SDLCALL run(void *unused) {
     int frames = 0, hangover = 0;
     uint16_t seq = 0;
     while (SDL_GetAtomicInt(&g_running)) {
+#ifdef MHXX_IPAD
+        if (ui_window_away()) {
+            SDL_SetAtomicInt(&g_sending, 0);
+            hangover = 0;
+            SDL_ClearAudioStream(g_mic);
+            SDL_Delay(10);
+            continue;
+        }
+#endif
         bool idle = true;
         // the microphone
         if (g_mic && SDL_GetAudioStreamAvailable(g_mic) >= (int)sizeof pcm &&
@@ -282,7 +295,7 @@ static int SDLCALL run(void *unused) {
             bool loud = mode == 2 ? SDL_GetAtomicInt(&g_ptt) != 0 : frame_peak > GATE;
             hangover = loud ? (mode == 2 ? 10 : HANGOVER) : hangover > 0 ? hangover - 1 : 0;
             SDL_SetAtomicInt(&g_sending, net && !test && hangover > 0);
-            if ((test || net) && (hangover > 0 || (test && mode != 2))) {
+            if (test || (net && hangover > 0)) {
                 int n = opus_encode(g_enc, pcm, VOICE_FRAME, msg + sizeof(Header), VOICE_MAX_PACKET);
                 if (n > 0) {
                     Header h = {VOICE_MAGIC, 0, seq, test ? SELF_ID : ldn_own_ip()};
@@ -312,6 +325,13 @@ static void close_all(void) {  // (g_lock held)
     }
     if (g_mic) SDL_DestroyAudioStream(g_mic), g_mic = NULL;
     if (g_out) SDL_DestroyAudioStream(g_out), g_out = NULL;
+    // Both processors keep input history. Discard it between the local test
+    // and live capture, and between sessions with different players.
+    if (g_enc) opus_encoder_destroy(g_enc), g_enc = NULL;
+#ifdef HAVE_RNNOISE
+    if (g_denoise) rnnoise_destroy(g_denoise), g_denoise = NULL;
+#endif
+    agc = 1.0f;
     SDL_LockMutex(g_rx);
     for (int i = 0; i < SPEAKERS; i++) {
         if (g_spk[i].dec) opus_decoder_destroy(g_spk[i].dec);
@@ -323,26 +343,38 @@ static void close_all(void) {  // (g_lock held)
     SDL_SetAtomicInt(&g_sending, 0);
 }
 static void open_all(void) {  // (g_lock held)
-    g_error[0] = 0;
+    g_error = "";
+#ifdef MHXX_IPAD
+    if (ui_window_away()) return;
+    IpadMicAccess access = ipad_mic_access();
+    if (access == IPAD_MIC_WAIT) return;
+    if (access == IPAD_MIC_DENIED) {
+        g_error = "Allow microphone access in Settings";
+        return;
+    }
+#endif
     SDL_AudioSpec spec = {SDL_AUDIO_S16, 1, VOICE_RATE};
     if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO))
-        SDL_strlcpy(g_error, "No sound device", sizeof g_error);
+        g_error = "No sound device";
     else if (!encoder_open())
-        SDL_strlcpy(g_error, "Opus didn't start", sizeof g_error);
+        g_error = "Opus didn't start";
     else if (!(g_mic = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, NULL, NULL))) {
         LOG("[voice] no microphone: %s\n", SDL_GetError());
-        SDL_strlcpy(g_error, "No microphone", sizeof g_error);
+        g_error = "No microphone";
     } else if (!(g_out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL))) {
         LOG("[voice] no speakers: %s\n", SDL_GetError());
-        SDL_strlcpy(g_error, "No sound device", sizeof g_error);
+        g_error = "No sound device";
     }
-    if (!g_error[0]) {
-        SDL_ResumeAudioStreamDevice(g_mic);
-        SDL_ResumeAudioStreamDevice(g_out);
+    if (!*g_error && !SDL_ResumeAudioStreamDevice(g_mic)) g_error = "No microphone";
+    if (!*g_error && !SDL_ResumeAudioStreamDevice(g_out)) g_error = "No sound device";
+    if (!*g_error) {
         SDL_SetAtomicInt(&g_running, 1);
-        if (!(g_thread = SDL_CreateThread(run, "voice", NULL))) SDL_strlcpy(g_error, "No sound device", sizeof g_error);
+        if (!(g_thread = SDL_CreateThread(run, "voice", NULL))) {
+            SDL_SetAtomicInt(&g_running, 0);
+            g_error = "No sound device";
+        }
     }
-    if (g_error[0]) close_all();
+    if (*g_error) close_all();
     else
         LOG("[voice] open: %s -> %s\n", SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(g_mic)),
             SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(g_out)));
@@ -400,26 +432,45 @@ bool voice_player_name(uint32_t id, char out[33]) {
     return found;
 }
 
+static bool capture_wanted(void) {
+#ifdef MHXX_IPAD
+    if (ui_window_away()) return false;
+#endif
+    return SDL_GetAtomicInt(&g_test) || (config_voice_mode() && ldn_net_up());
+}
+
+static void stop_test(void) {
+    SDL_SetAtomicInt(&g_test, 0);
+    SDL_SetAtomicInt(&g_preview_mic, -1);
+    SDL_SetAtomicInt(&g_preview_voice, -1);
+}
+
 void voice_tick(void) {
-    names_tick();
+    if (SDL_GetAtomicInt(&g_running) && !voice_test_on()) names_tick();
     SDL_SetAtomicInt(&g_ptt, host_talk_held());  // (read here, on the game's thread, beside the game's own input)
     static bool failed;  // (an open that failed isn't tried again every frame: once more after voice chat was off)
-    bool want = SDL_GetAtomicInt(&g_test) || (config_voice_mode() && ldn_net_up());
+    bool want = capture_wanted();
     if (!want) failed = false;
-    if (want == (g_thread != NULL) || (want && failed)) return;
+    if (want == !!SDL_GetAtomicInt(&g_running) || (want && failed && !voice_test_on())) return;
     SDL_LockMutex(lock());
-    if (want && !g_thread) open_all(), failed = g_error[0] != 0;
-    else if (!want && g_thread) close_all();
+    want = capture_wanted();
+    if (want && !g_thread) {
+        open_all();
+        failed = *g_error != 0;
+        if (failed) stop_test();
+    } else if (!want && g_thread) close_all();
     SDL_UnlockMutex(g_lock);
 }
 void voice_test(bool on) {
     SDL_LockMutex(lock());
-    SDL_SetAtomicInt(&g_test, on);
-    if (!on) SDL_SetAtomicInt(&g_preview_mic, -1), SDL_SetAtomicInt(&g_preview_voice, -1);
-    bool want = on || (config_voice_mode() && ldn_net_up());
+    // Drop queued test audio and the encoder's hangover before sending live speech.
+    if (g_thread && !on && voice_test_on()) close_all();
+    if (on) SDL_SetAtomicInt(&g_test, 1);
+    else stop_test();
+    bool want = capture_wanted();
     if (want && !g_thread) open_all();
     else if (!want && g_thread) close_all();
-    if (on && g_error[0]) SDL_SetAtomicInt(&g_test, 0);
+    if (on && *g_error) stop_test();
     LOG("[voice] mic test %s\n", on ? "on" : "off");
     SDL_UnlockMutex(g_lock);
 }
@@ -463,12 +514,8 @@ void voice_preview(int mic_percent, int voice_percent) {
 }
 void voice_shutdown(void) {
     SDL_LockMutex(lock());
-    SDL_SetAtomicInt(&g_test, 0);
     close_all();
-    if (g_enc) opus_encoder_destroy(g_enc), g_enc = NULL;
-#ifdef HAVE_RNNOISE
-    if (g_denoise) rnnoise_destroy(g_denoise), g_denoise = NULL;
-#endif
+    stop_test();
     SDL_UnlockMutex(g_lock);
 }
 

@@ -313,6 +313,12 @@ test-ldn-compat:
 	$(CC) $(RTFLAGS) -Wl,-dead_strip tests/test_ldn_compat.c -o $(O)/settings-test/test-ldn-compat
 	$(O)/settings-test/test-ldn-compat
 
+.PHONY: test-ipad-voice
+test-ipad-voice: $(RNNOISE_OBJ)
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -DMHXX_IPAD tests/test_ipad_voice.c $^ $(TEST_LDFLAGS) $(SDL_LIBS) $(OPUS_LIBS) -o $(O)/settings-test/test-ipad-voice
+	$(O)/settings-test/test-ipad-voice
+
 # Discard unrelated loader and interpreter code so the test needs no game files.
 .PHONY: test-mod-padding
 test-mod-padding:
@@ -524,6 +530,7 @@ $(1):
 endef
 ifeq ($(PLATFORM),ipad)
 $(eval $(call FETCH,$(MVK_TAR),$(MVK_URL),$(MVK_SHA256)))
+$(eval $(call FETCH,$(OPUS_TAR),$(OPUS_URL),$(OPUS_SHA256)))
 endif
 $(eval $(call FETCH,$(FFMPEG_TAR),https://ffmpeg.org/releases/ffmpeg-$(FFMPEG_VER).tar.xz,$(FFMPEG_SHA256)))
 $(eval $(call FETCH,$(SDL3_TAR),https://github.com/libsdl-org/SDL/releases/download/release-$(SDL3_VER)/SDL3-$(SDL3_VER).tar.gz,$(SDL3_SHA256)))

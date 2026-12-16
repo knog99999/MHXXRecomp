@@ -102,7 +102,7 @@ struct State {
     bool aspect_custom = false;      // Aspect ratio: Custom chosen (its number shown though it is one of the named ones)
 #ifdef MHXX_IPAD
     bool render_custom = false;      // Keep both fields visible while editing a size that matches a preset.
-    bool keyboard_expanded = false, network_expanded = false;
+    bool keyboard_expanded = false, network_expanded = false, voice_expanded = false;
 #endif
 } s;
 std::atomic<bool> request_exit, request_back, is_dirty, is_confirming, is_capturing, capture_mouse, capture_wheel,
@@ -992,6 +992,12 @@ void reset_section() {
         c.fxaa_mode = f.fxaa_mode;
         c.volume = f.volume;
         c.mute_in_background = f.mute_in_background;
+        c.voice_mode = f.voice_mode;
+        c.talk_button = f.talk_button;
+        c.mic_volume = f.mic_volume;
+        c.voice_volume = f.voice_volume;
+        c.noise_suppression = f.noise_suppression;
+        SDL_strlcpy(c.talk_key, f.talk_key, sizeof c.talk_key);
         break;
     case 2:
         c.face_buttons = f.face_buttons;
@@ -1398,6 +1404,95 @@ void hub_consent_row(std::vector<Row> &r, Config &c) {
     add_bool(r, "consent", "Hub server consent", &c.hub_consent, ini("HubConsent"));
     r.back().help = tr("Agree to what the hub server keeps, to play over the internet. While you use it, its admin sees your hunter name and a port ID (a random code this port made), and keeps them for 3 days with the room and time, to act on reports (kick, ban). Your IP address is never stored or shown. Off: the hub server is never contacted; LAN and Search hosts still work.");
 }
+void voice_rows(std::vector<Row> &r) {
+    Config &c = s.draft;
+#ifdef MHXX_IPAD
+    ipad_section(r, "ipad.voice", "Voice chat", s.voice_expanded);
+    r.back().help = tr("Test locally or talk to players in your hub. Allow microphone access when prompted. Headphones help prevent echo.");
+    if (!s.voice_expanded) {
+        r.back().value = std::string(tr(c.voice_mode == 2 ? "Push to talk" : c.voice_mode ? "Always" : "Off")) + " · " + tr("Expand");
+        const char *error = voice_error();
+        if (*error && c.voice_mode) {
+            r.back().value = tr(error);
+            r.back().warn = true;
+        }
+        return;
+    }
+#else
+    header(r, "voice.header", tr("Voice chat"));
+#endif
+    add_choice(r, "voice.mode", "Voice chat", c.voice_mode, {tr("Off"), tr("Always"), tr("Push to talk")},
+               [](int v) {
+                   c.voice_mode = v;
+#ifdef MHXX_IPAD
+                   if (v == 2 && !c.talk_button) c.talk_button = 6;  // DualSense touchpad click
+#endif
+               }, ini("VoiceChat"));
+    if (c.voice_mode == 2) {
+#ifndef MHXX_IPAD
+        Row k;  // (chosen as the chat key is: KeyCapture, its bind -2)
+        k.id = "voice.key";
+        k.title = tr("Talk key");
+        keyed(k, ini("TalkKey"));
+        SDL_Scancode key = SDL_GetScancodeFromName(c.talk_key);
+        k.value = key != SDL_SCANCODE_UNKNOWN ? c.talk_key : tr("None");
+        if (const char *use = key != SDL_SCANCODE_UNKNOWN ? key_use((int)key, -2) : nullptr) {
+            k.value += std::string(" (") + tr("in use:") + " " + use + ")";
+            k.warn = true;
+        }
+        k.activate = []() { capture(-2, false); };
+        r.push_back(std::move(k));
+#endif
+        add_choice(r, "voice.button", "Talk button", c.talk_button,
+                   {tr("None"), tr("Share / Capture"), tr("Paddle 1"), tr("Paddle 2"), tr("Paddle 3"), tr("Paddle 4"), tr("Touchpad"),
+                    tr("Back / View"), tr("Left stick click"), tr("Right stick click")},
+                   [](int v) { c.talk_button = v; }, ini("TalkButton"));
+#ifdef MHXX_IPAD
+        r.back().help = tr("Hold the selected button to talk. On DualSense, press the touchpad down. Choose another button if your controller has no touchpad.");
+#endif
+    }
+    number(r, "voice.mic", "Mic volume (%)", &c.mic_volume, (int)lo("MicVolume"), (int)hi("MicVolume"), 5, ini("MicVolume"));
+    add_bool(r, "voice.noise", "Noise suppression", &c.noise_suppression, ini("NoiseSuppression"));
+    r.back().help = tr("Takes fans, keyboards and the room's noise out of your microphone before it is sent. Hear it with the microphone test.");
+    number(r, "voice.volume", "Voice volume (%)", &c.voice_volume, (int)lo("VoiceVolume"), (int)hi("VoiceVolume"), 5,
+           ini("VoiceVolume"));
+    {  // what the microphone hears, packed and unpacked as it will be sent, back at once; its level as a bar
+        Row t;
+        t.id = "voice.test";
+        t.title = tr("Mic test");
+        t.help = tr("Plays back what your microphone hears, as the other players will hear it, with its level. Confirm "
+                    "again to stop; closing the menu stops it too.");
+        if (voice_test_on()) {
+            voice_preview(c.mic_volume, c.voice_volume);
+            int bars = (int)(voice_mic_level() * 12.0f + 0.5f);
+            if (bars > 12) bars = 12;
+            t.value = std::string(tr("On")) + "  " + std::string(bars, '|') + std::string(12 - bars, '.');
+        } else {
+            const char *error = voice_error();
+            t.value = *error ? tr(error) : tr("Off");
+            t.warn = *error != 0;
+        }
+        t.activate = []() { voice_test(!voice_test_on()); };
+        r.push_back(std::move(t));
+    }
+    {  // the other players now in the network: each one's volume here (or muted), until the game closes
+        uint32_t ips[8];
+        char names[8][33];
+        int n = ldn_players(ips, names, 8);
+        static const int steps[] = {0, 25, 50, 75, 100, 150, 200};
+        for (int i = 0; i < n; i++) {
+            int now = voice_player_volume(ips[i]), sel = 4;
+            for (int k = 0; k < (int)std::size(steps); k++)
+                if (steps[k] == now) sel = k;
+            std::vector<std::string> names_k;
+            for (int st : steps) names_k.push_back(st ? std::to_string(st) + "%" : std::string(tr("Muted")));
+            uint32_t ip = ips[i];
+            add_choice(r, ("voice.player." + std::to_string(ip)).c_str(), names[i][0] ? names[i] : "?", sel, names_k,
+                       [ip](int v) { voice_set_player_volume(ip, steps[v]); }, nullptr);
+            r.back().help = tr("This player's voice, in this game only (until it closes).");
+        }
+    }
+}
 void solo_rows(std::vector<Row> &r, Config &c) {
     add_bool(r, "hp.solo", "Solo balance", &c.hp.solo, ini("SoloBalance"));
     r.back().help = tr("Match large monster HP to Village quests when hunting alone. Leave 1 Hunter at 1.0. Multiplayer is unchanged.");
@@ -1502,69 +1597,7 @@ std::vector<Row> main_rows() {
         header(r, "audio.header", tr("Audio"));
         number(r, "volume", "Volume (%)", &c.volume, (int)lo("Volume"), (int)hi("Volume"), 1, ini("Volume"));
         add_bool(r, "mutebg", "Mute in background", &c.mute_in_background, ini("MuteInBackground"));
-#ifndef MHXX_IPAD
-        header(r, "voice.header", tr("Voice chat"));
-        add_choice(r, "voice.mode", "Voice chat", c.voice_mode, {tr("Off"), tr("Always"), tr("Push to talk")},
-                   [](int v) { c.voice_mode = v; }, ini("VoiceChat"));
-        if (c.voice_mode == 2) {
-            Row k;  // (chosen as the chat key is: KeyCapture, its bind -2)
-            k.id = "voice.key";
-            k.title = tr("Talk key");
-            keyed(k, ini("TalkKey"));
-            SDL_Scancode key = SDL_GetScancodeFromName(c.talk_key);
-            k.value = key != SDL_SCANCODE_UNKNOWN ? c.talk_key : tr("None");
-            if (const char *use = key != SDL_SCANCODE_UNKNOWN ? key_use((int)key, -2) : nullptr) {
-                k.value += std::string(" (") + tr("in use:") + " " + use + ")";
-                k.warn = true;
-            }
-            k.activate = []() { capture(-2, false); };
-            r.push_back(std::move(k));
-            add_choice(r, "voice.button", "Talk button", c.talk_button,
-                       {tr("None"), tr("Share / Capture"), tr("Paddle 1"), tr("Paddle 2"), tr("Paddle 3"), tr("Paddle 4"), tr("Touchpad"),
-                        tr("Back / View"), tr("Left stick click"), tr("Right stick click")},
-                       [](int v) { c.talk_button = v; }, ini("TalkButton"));
-        }
-        number(r, "voice.mic", "Mic volume (%)", &c.mic_volume, (int)lo("MicVolume"), (int)hi("MicVolume"), 5, ini("MicVolume"));
-        add_bool(r, "voice.noise", "Noise suppression", &c.noise_suppression, ini("NoiseSuppression"));
-        r.back().help = tr("Takes fans, keyboards and the room's noise out of your microphone before it is sent. Hear it with the microphone test.");
-        number(r, "voice.volume", "Voice volume (%)", &c.voice_volume, (int)lo("VoiceVolume"), (int)hi("VoiceVolume"), 5,
-               ini("VoiceVolume"));
-        {  // what the microphone hears, packed and unpacked as it will be sent, back at once; its level as a bar
-            Row t;
-            t.id = "voice.test";
-            t.title = tr("Mic test");
-            t.help = tr("Plays back what your microphone hears, as the other players will hear it, with its level. Confirm "
-                        "again to stop; closing the menu stops it too.");
-            if (voice_test_on()) {
-                voice_preview(c.mic_volume, c.voice_volume);
-                int bars = (int)(voice_mic_level() * 12.0f + 0.5f);
-                if (bars > 12) bars = 12;
-                t.value = std::string(tr("On")) + "  " + std::string(bars, '|') + std::string(12 - bars, '.');
-            } else {
-                t.value = *voice_error() ? tr(voice_error()) : tr("Off");
-                t.warn = *voice_error() != 0;
-            }
-            t.activate = []() { voice_test(!voice_test_on()); };
-            r.push_back(std::move(t));
-        }
-        {  // the other players now in the network: each one's volume here (or muted), until the game closes
-            uint32_t ips[8];
-            char names[8][33];
-            int n = ldn_players(ips, names, 8);
-            static const int steps[] = {0, 25, 50, 75, 100, 150, 200};
-            for (int i = 0; i < n; i++) {
-                int now = voice_player_volume(ips[i]), sel = 4;
-                for (int k = 0; k < (int)std::size(steps); k++)
-                    if (steps[k] == now) sel = k;
-                std::vector<std::string> names_k;
-                for (int st : steps) names_k.push_back(st ? std::to_string(st) + "%" : std::string(tr("Muted")));
-                uint32_t ip = ips[i];
-                add_choice(r, ("voice.player." + std::to_string(ip)).c_str(), names[i][0] ? names[i] : "?", sel, names_k,
-                           [ip](int v) { voice_set_player_volume(ip, steps[v]); }, nullptr);
-                r.back().help = tr("This player's voice, in this game only (until it closes).");
-            }
-        }
-#endif
+        voice_rows(r);
         header(r, "graphics.header", tr("Graphics"));
 #ifndef MHXX_IPAD
         counter_rows(r, c);
@@ -2658,7 +2691,11 @@ bool settings_panel_wheel(int notches) {
 }
 // Ownership has to precede NewFrame: native cancel/windowing runs there.
 void settings_panel_before_frame(bool open) {
-    if (!open && voice_test_on()) voice_test(false);  // (the mic test: only while the menu shows it)
+    bool show_test = open;
+#ifdef MHXX_IPAD
+    show_test = open && s.page == 1 && s.voice_expanded;
+#endif
+    if (!show_test && voice_test_on()) voice_test(false);
     if (!open && !request_exit.load())
         return;
     const ImGuiKey keys[] = {ImGuiKey_GamepadFaceRight,
@@ -2703,7 +2740,7 @@ void settings_panel(bool *open) {
         s.draft = s.saved = config_editable();
 #ifdef MHXX_IPAD
         s.render_custom = false;
-        s.keyboard_expanded = s.network_expanded = false;
+        s.keyboard_expanded = s.network_expanded = s.voice_expanded = false;
         if (!s.draft.show_cheats_tab && s.page == CHEATS_PAGE)
             s.page = APP_PAGE;
 #endif

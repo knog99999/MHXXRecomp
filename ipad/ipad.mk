@@ -25,6 +25,23 @@ CMAKE_BUILD = cd $(1) && MAKEFLAGS= cmake -S src -B build -DCMAKE_BUILD_TYPE=Rel
 FFMPEG_CC := "xcrun --sdk iphoneos clang"
 FFMPEG_CONF += --enable-cross-compile --target-os=darwin --arch=aarch64 --disable-asm --enable-pic \
                --host-cc=clang --extra-cflags='$(IPAD_FLAGS)' --extra-ldflags='$(IPAD_FLAGS)'
+# Build for the device SDK. A macOS arm64 archive cannot be linked into this target.
+OPUS_VER := 1.6.1
+OPUS_TAR := $(B)/deps/src/opus-$(OPUS_VER).tar.gz
+OPUS_URL := https://downloads.xiph.org/releases/opus/opus-$(OPUS_VER).tar.gz
+OPUS_SHA256 := 6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
+OPUS_DIR := $(O)/opus-$(OPUS_VER)
+OPUS_LIB := $(OPUS_DIR)/lib/libopus.a
+$(OPUS_LIB): $(OPUS_TAR)
+	@mkdir -p $(OPUS_DIR)/src
+	tar -xzf $< -C $(OPUS_DIR)/src --strip-components=1
+	$(call CMAKE_BUILD,$(OPUS_DIR),-DCMAKE_INSTALL_PREFIX="$(abspath $(OPUS_DIR))" \
+	    -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_SHARED_LIBRARY=OFF -DOPUS_BUILD_PROGRAMS=OFF \
+	    -DOPUS_BUILD_TESTING=OFF -DOPUS_INSTALL_CMAKE_CONFIG_MODULE=OFF \
+	    -DCMAKE_C_FLAGS="-ffile-prefix-map=$(abspath $(OPUS_DIR))=.",--target install)
+	test -s $@ && test -s $(OPUS_DIR)/include/opus/opus.h
+$(O)/rt/voice.o: $(OPUS_LIB)
+$(O)/rt/voice.o: RTFLAGS += -I$(OPUS_DIR)/include
 MVK_VER := 1.3.0
 MVK_TAR := $(B)/MoltenVK-ios-$(MVK_VER).tar
 MVK_URL := https://github.com/KhronosGroup/MoltenVK/releases/download/v$(MVK_VER)/MoltenVK-ios.tar
@@ -45,9 +62,9 @@ FRAMEWORKS := UIKit Metal QuartzCore Foundation CoreGraphics AudioToolbox CoreAu
 LDFLAGS := -Wl,-dead_strip -Wl,-no_adhoc_codesign -Wl,-exported_symbol,_vkGetInstanceProcAddr \
            $(SDL_DEPS) $(MVK_LIB) $(SHADERC_DEPS) -lz $(addprefix -framework ,$(FRAMEWORKS))
 .PHONY: ipad-deps ipad-code ipad-project
-ipad-deps: $(LIB_STAMPS) $(AV_DEPS)
+ipad-deps: $(LIB_STAMPS) $(AV_DEPS) $(OPUS_LIB)
 ipad-code: $(GEN_OBJ)
-$(EXE): $(GEN_OBJ)
+$(EXE): $(GEN_OBJ) $(OPUS_LIB)
 
 # gen runs in a separate invocation since GEN_SRC is resolved when make starts.
 ifneq ($(words $(wildcard $(GEN)/main/main_table.c $(GEN)/sdk/sdk_table.c)),2)
