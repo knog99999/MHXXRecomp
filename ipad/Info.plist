@@ -17,6 +17,7 @@
     <key>UIFileSharingEnabled</key><true/>
     <key>LSSupportsOpeningDocumentsInPlace</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>같은 네트워크의 로컬 멀티플레이 방을 찾고 접속할 때 사용합니다.</string>
+    <key>NSMicrophoneUsageDescription</key><string>음성 채팅을 켜면 같은 집회소의 다른 플레이어에게 목소리를 전합니다. 마이크 테스트는 이 기기에서만 재생합니다.</string>
     <key>UISupportedInterfaceOrientations</key>
     <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
     <key>UILaunchScreen</key><dict/>

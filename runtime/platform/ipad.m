@@ -1,11 +1,32 @@
 // The app's Documents directory is exposed via Finder and Files. Keep the app
 // bundle read-only and store no absolute container paths across installations.
 #import <Foundation/Foundation.h>
+#import <AVFoundation/AVCaptureDevice.h>
+#import <AVFoundation/AVMediaFormat.h>
 #include <SDL3/SDL.h>
 #include <unistd.h>
 #include "../platform.h"
 
 extern void rt_log(const char *fmt, ...);
+
+IpadMicAccess ipad_mic_access(void) {
+    // The game thread checks again only while capture is still wanted. The
+    // permission callback must never reopen a cancelled test or a departed hub.
+    static SDL_AtomicInt pending;
+    if (SDL_GetAtomicInt(&pending)) return IPAD_MIC_WAIT;
+    @autoreleasepool {
+        AVAuthorizationStatus status = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
+        if (status == AVAuthorizationStatusAuthorized) return IPAD_MIC_ALLOWED;
+        if (status != AVAuthorizationStatusNotDetermined) return IPAD_MIC_DENIED;
+        if (SDL_CompareAndSwapAtomicInt(&pending, 0, 1)) {
+            [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {
+                (void)granted;
+                SDL_SetAtomicInt(&pending, 0);
+            }];
+        }
+        return IPAD_MIC_WAIT;
+    }
+}
 
 static const char *heat_label(NSProcessInfoThermalState state) {
     switch (state) {

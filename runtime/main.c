@@ -28,7 +28,7 @@
 #ifndef MHGU_VERSION
 #define MHGU_VERSION "unknown"  // (the Makefile gives the build's release: VERSION)
 #endif
-const char *g_port_version = MHGU_VERSION;  // (runtime/net/ldn.c: players of another version can't play together)
+const char *g_port_version = MHGU_VERSION;  // Build identity for the updater. Multiplayer uses ldn_version().
 
 const char *g_game_dir = "game";  // folder holding exefs/ and romfs/ (the player's own dump)
 
