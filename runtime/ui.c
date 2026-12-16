@@ -20,6 +20,7 @@
 #endif
 #ifdef MHXX_IPAD
 #include "platform/ipad_touch.h"
+#include "pause.h"
 #endif
 void backend_quit(void);  // (runtime/nvn: vulkan/device.c, backend_null.c)
 // The game closing from the window (its close button, Quit, the menus). macOS: the renderer is wound down first
@@ -68,7 +69,12 @@ bool ui_window_away(void) { return SDL_GetAtomicInt(&away) != 0; }
 static bool ipad_lifecycle(void *unused, SDL_Event *event) {
     (void)unused;
     if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND) SDL_SetAtomicInt(&away, 1);
-    if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND) SDL_SetAtomicInt(&away, 0);
+    // WILL also fires for Control Center and permission prompts. Only DID means a real switch.
+    if (event->type == SDL_EVENT_DID_ENTER_BACKGROUND && g_present_count) pause_ipad_background(true);
+    if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+        pause_ipad_background(false);
+        SDL_SetAtomicInt(&away, 0);
+    }
     return true;
 }
 #endif
@@ -486,12 +492,15 @@ int ui_run(void) {
                     continue;
                 }
 #ifdef MHXX_IPAD
-                if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+                if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_DID_ENTER_FOREGROUND ||
+                    e.type == SDL_EVENT_WINDOW_FOCUS_LOST)
                     touch = (IpadTouch){0};
                 if ((e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION ||
                      e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED) &&
                     SDL_GetTouchDeviceType(e.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT) {
-                    switch (ipad_touch_action(&touch, &e.tfinger, overlay_menu_open())) {
+                    if (ui_window_away()) continue;
+                    switch (ipad_touch_action(&touch, &e.tfinger, overlay_menu_open(), pause_held())) {
+                    case IPAD_RESUME: pause_resume(); break;
                     case IPAD_MENU: overlay_ipad_menu(); break;
                     case IPAD_CLOUD: cloud_panel(); break;
                     case IPAD_CLICK: overlay_ipad_touch(e.tfinger.x, e.tfinger.y, 0); break;
