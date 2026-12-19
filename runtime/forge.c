@@ -1263,7 +1263,11 @@ void forge_plugins_imgui(Cpu *c, int which, uint32_t a0, uint32_t a1, uint32_t a
     for (int i = 0; i < nplugins; i++) {
         if (!plugins[i].active || !plugins[i].on_imgui[which]) continue;
         uint64_t t0 = timed ? SDL_GetTicksNS() : 0;
+        const Module *m = plugins[i].m;
+        int first = timed && !strcasecmp(plugins[i].name, "mapassist.nro")
+                  ? mapassist_begin(G2H(m->base), m->size) : -1;
         gcall(c, plugins[i].on_imgui[which], a0, a1, a2, 0);
+        if (first >= 0) mapassist_end(G2H(m->base), first);
         if (timed) free_ns[i] += SDL_GetTicksNS() - t0;
     }
     if (!timed) return;

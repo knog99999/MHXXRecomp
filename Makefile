@@ -336,6 +336,14 @@ test-ipad-voice: $(RNNOISE_OBJ)
 	$(CC) $(RTFLAGS) -DMHXX_IPAD tests/test_ipad_voice.c $^ $(TEST_LDFLAGS) $(SDL_LIBS) $(OPUS_LIBS) -o $(O)/settings-test/test-ipad-voice
 	$(O)/settings-test/test-ipad-voice
 
+# Exercise the real ImGui foreground list without a window or GPU.
+.PHONY: test-mapassist
+test-mapassist: $(filter-out %/imgui_demo.o %/imgui_impl_vulkan.o,$(IMGUI_OBJ)) $(O)/rt/mapassist.o
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -DCIMGUI_NO_EXPORT -c tests/test_mapassist.c -o $(O)/settings-test/mapassist.o
+	$(CXX) $(MINFLAG) -Wl,-dead_strip $(O)/settings-test/mapassist.o $^ $(TEST_LDFLAGS) $(SDL_LIBS) -o $(O)/settings-test/test-mapassist
+	$(O)/settings-test/test-mapassist
+
 # Discard unrelated loader and interpreter code so the test needs no game files.
 .PHONY: test-mod-padding
 test-mod-padding:
