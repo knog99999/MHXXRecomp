@@ -26,6 +26,13 @@ void forge_test_hook(uint32_t target);  // (debug) a plugin-style hook on target
 int mapassist_begin(const uint8_t *image, size_t size);
 void mapassist_end(const uint8_t *image, int first);
 
+// compendium.c: native drawing for known MHGU Utility releases.
+struct Module;
+struct ImDrawList;
+bool compendium_init(struct Cpu *c, const struct Module *m);
+struct ImDrawList *forge_batch_begin(struct Cpu *c, uint32_t list);
+void forge_batch_end(uint32_t list);
+
 // forge_imgui.c, for the overlay (on the game's thread, cpu: its Cpu)
 void forge_imgui_init(void *cpu);  // (after the ImGui context exists: plugins get it)
 void forge_imgui_run(void *cpu, int which);

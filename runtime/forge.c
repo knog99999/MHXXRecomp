@@ -1369,6 +1369,8 @@ static void app_run(Cpu *c) {
             flog(0, "Initializing plugin app:/nativeNX/plugins/%s", p->name);
             gcall(c, p->on_init, 0, 0, 0, 0);
             if (p->gu) gucompat_imports_sync(p->name);
+            if (!strcasecmp(p->name, "hunters_compendium.nro") && compendium_init(c, p->m))
+                LOG("[forge] MHGU Utility: native frames and icons\n");
         }
     }
     memcpy(c->r, args, sizeof args);
