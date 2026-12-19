@@ -22,6 +22,10 @@ bool forge_plugins_have(int which);                  // a started plugin has tha
 int forge_plugin_titles(const char **out, int max);  // the started plugins' names (their own, else the file's)
 void forge_test_hook(uint32_t target);  // (debug) a plugin-style hook on target (MHGU_FORGE_TESTHOOK, "testhook")
 
+// mapassist.c: scope the minimap fix to the affected plugin's foreground images.
+int mapassist_begin(const uint8_t *image, size_t size);
+void mapassist_end(const uint8_t *image, int first);
+
 // forge_imgui.c, for the overlay (on the game's thread, cpu: its Cpu)
 void forge_imgui_init(void *cpu);  // (after the ImGui context exists: plugins get it)
 void forge_imgui_run(void *cpu, int which);
