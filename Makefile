@@ -336,6 +336,12 @@ test-ipad-voice: $(RNNOISE_OBJ)
 	$(CC) $(RTFLAGS) -DMHXX_IPAD tests/test_ipad_voice.c $^ $(TEST_LDFLAGS) $(SDL_LIBS) $(OPUS_LIBS) -o $(O)/settings-test/test-ipad-voice
 	$(O)/settings-test/test-ipad-voice
 
+.PHONY: test-compendium
+test-compendium:
+	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) tests/test_compendium.c -o $(O)/settings-test/test-compendium
+	$(O)/settings-test/test-compendium
+
 # Exercise the real ImGui foreground list without a window or GPU.
 .PHONY: test-mapassist
 test-mapassist: $(filter-out %/imgui_demo.o %/imgui_impl_vulkan.o,$(IMGUI_OBJ)) $(O)/rt/mapassist.o

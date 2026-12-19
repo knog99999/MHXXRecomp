@@ -368,6 +368,24 @@ static void m_after(uint32_t g) {  // (after a call: the object's fields as ImGu
     if (m && m->shadow) pull(m);
 }
 
+// A series of solid rectangles with no intervening guest work needs just
+// one round trip through the mirrors. A zero handle requests the foreground.
+ImDrawList *forge_batch_begin(Cpu *c, uint32_t list) {
+    if (c != t_cpu || !igGetCurrentContext()) return NULL;
+    Mirror *m = list ? find_guest(list) : NULL;
+    if (list && (!m || m->type != T_ImDrawList)) return NULL;
+    hot_push();
+    if (!m) return igGetForegroundDrawList_Nil();
+    if (m->shadow) push(m);
+    return m->host;
+}
+
+void forge_batch_end(uint32_t list) {
+    if (list) m_after(list);
+    else m_out(igGetForegroundDrawList_Nil(), T_ImDrawList);
+    hot_pull();
+}
+
 static void m_destroy(uint32_t g) {  // (the host object was deleted by the call)
     Mirror *m = g ? find_guest(g) : NULL;
     if (m) mirror_drop(m);
