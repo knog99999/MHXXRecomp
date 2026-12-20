@@ -50,6 +50,33 @@ static void frame(int which, float x, float y) {
     igEndFrame();
 }
 
+// Two live monsters can have the same species and vtable. The plugin must
+// compare that vtable against MHXX's real image even on 16:9 displays.
+static void test_monster_checks(void) {
+    static const uint32_t sites[][3] = {
+        {0x2d50, 0xe5933000, 0xe0463003}, {0x32e8, 0xe5933000, 0xe2831401},
+        {0x3ce8, 0xe5933000, 0xe2832401}, {0x4420, 0xe5933000, 0xe2832401},
+        {0x45b8, 0xe5933000, 0xe2832401}, {0xd7d0, 0xe5922000, 0xe0433002},
+    };
+    for (unsigned i = 0; i < 6; i++) memcpy(ram + sites[i][0], sites[i] + 1, 8);
+    assert(!mapassist_fix_pointers(ram, 0x1000));
+    ram[0x40] ^= 1;
+    assert(!mapassist_fix_pointers(ram, sizeof ram));
+    ram[0x40] ^= 1;
+    ram[0xd7d4] ^= 1;
+    assert(!mapassist_fix_pointers(ram, sizeof ram));
+    ram[0xd7d4] ^= 1;
+    for (unsigned i = 0; i < 6; i++) assert(!memcmp(ram + sites[i][0], sites[i] + 1, 8));
+    assert(mapassist_fix_pointers(ram, sizeof ram));
+    assert(!mapassist_fix_pointers(ram, sizeof ram));
+    for (unsigned i = 0; i < 6; i++) {
+        uint32_t pair[2];
+        memcpy(pair, ram + sites[i][0], 8);
+        assert(pair[0] == (i == 5 ? 0xe3a02602u : 0xe3a03602u));
+        assert(pair[1] == sites[i][2]);
+    }
+}
+
 int main(void) {
     igCreateContext(NULL);
     ImGuiIO *io = igGetIO_Nil();
@@ -69,6 +96,7 @@ int main(void) {
     const uint8_t id[] = {0x30, 0x03, 0x7d, 0x2e, 0x81, 0x3d, 0x25, 0x6c, 0x4c, 0xe3,
                           0x72, 0xa4, 0x73, 0x72, 0xb1, 0x33, 0xa3, 0x94, 0x96, 0x5d};
     memcpy(ram + 0x40, id, sizeof id);
+    test_monster_checks();
     const float marker[] = {1152, 205, 28, 28, 105};
     memcpy(ram + 0x27b70 + 12, marker, sizeof marker);
     ram[0x27b70] = 1;
