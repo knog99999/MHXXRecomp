@@ -344,10 +344,11 @@ test-compendium:
 
 # Exercise the real ImGui foreground list without a window or GPU.
 .PHONY: test-mapassist
-test-mapassist: $(filter-out %/imgui_demo.o %/imgui_impl_vulkan.o,$(IMGUI_OBJ)) $(O)/rt/mapassist.o
+test-mapassist: $(filter-out %/imgui_demo.o %/imgui_impl_vulkan.o,$(IMGUI_OBJ))
 	@mkdir -p $(O)/settings-test
+	$(CC) $(RTFLAGS) -include tests/gameplay_ram.h -c runtime/mapassist.c -o $(O)/settings-test/map-runtime.o
 	$(CC) $(RTFLAGS) -DCIMGUI_NO_EXPORT -c tests/test_mapassist.c -o $(O)/settings-test/mapassist.o
-	$(CXX) $(MINFLAG) -Wl,-dead_strip $(O)/settings-test/mapassist.o $^ $(TEST_LDFLAGS) $(SDL_LIBS) -o $(O)/settings-test/test-mapassist
+	$(CXX) $(MINFLAG) -Wl,-dead_strip $(O)/settings-test/mapassist.o $(O)/settings-test/map-runtime.o $^ $(TEST_LDFLAGS) $(SDL_LIBS) -o $(O)/settings-test/test-mapassist
 	$(O)/settings-test/test-mapassist
 
 # Discard unrelated loader and interpreter code so the test needs no game files.

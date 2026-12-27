@@ -10,15 +10,19 @@
 #include "config.h"
 #include "forge.h"
 #include "rt.h"
+#include "game/addr.h"
+#include "pause.h"
+#include "map_badges.h"
 
 // The NRO's build ID guards all offsets below. Its free-render callback reads
 // eight minimap slots, followed by a separate bank for the large map.
 // The draw correction reads only the first bank.
-enum { FRAME_COUNTER = 0x1308c, UI_ANCHOR = 0x27a04, PICTURE_ASPECT = 0x27a08,
+enum { FRAME_COUNTER = 0x1308c, MINI_ENEMY = 0x142e8, UI_ANCHOR = 0x27a04, PICTURE_ASPECT = 0x27a08,
        MINI = 0x27a20, SLOTS = 8, STRIDE = 0x30 };
 typedef struct {
     uint32_t frame;
     float original[2], x, y, w, h, z;
+    uint32_t tile, visibility;
 } Marker;
 _Static_assert(sizeof(Marker) <= STRIDE, "minimap marker exceeds slot size");
 static const float wide = 16.f / 9.f;
@@ -60,14 +64,85 @@ bool mapassist_fix_pointers(uint8_t *image, size_t size) {
     return true;
 }
 
+// MHXX 1.5.1. Only follow the minimap handler's exact live object, never the
+// quest target index or species (both can refer to the wrong twin).
+typedef struct { bool fight, rage, tired, skull; } MonsterStatus;
+
+static bool in_heap(uint32_t p, uint32_t size) {
+    return p >= HEAP_BASE && !(p & 3) && kernel_mapped(p, size);
+}
+
+// Match Capture Guru (0x280a58, 0x2bdbbc): rank picks a pair in the species
+// table, and HP is relative to the actual scaled maximum. Only the explicit
+// non-capturable sentinel gets the near-death fallback.
+static bool skull_ready(uint32_t enemy, uint32_t state, uint8_t rank, int hp, int max_hp) {
+    uint32_t cfg = LD32(enemy + 0x75ec);
+    if (!in_heap(cfg, 0xb8)) return false;
+    uint32_t table = LD32(cfg + 0xb4);
+    if (!in_heap(table, 10)) return false;
+    unsigned row = rank == 5 ? 3 : rank == 3 ? 1 : 0;
+    uint8_t percent = LD8(table + 3 + 2 * row);
+    if (percent == 0xff) return hp <= max_hp / 10;
+    return percent > 0 && percent <= 100 && (int16_t)LD16(state + 0x5d6c) > 0
+        && (float)hp / max_hp <= percent / 100.f;
+}
+
+static MonsterStatus read_status(uint32_t enemy) {
+    MonsterStatus none = {0};
+    if (!enemy) return none;
+    uint32_t quest = LDG(A_G_SQUEST), enemies = LDG(A_G_SENEMY);
+    if (!in_heap(quest, 0xa8) || LD32(quest + 0x50) != 2 || !in_heap(enemies, 0x44)) return none;
+    uint32_t data = LD32(quest + 0xa4);
+    if (!in_heap(data, 16) || !LD32(data + 8)) return none;
+    unsigned i = 0;
+    while (i < 10 && LD32(enemies + 0x1c + 4 * i) != enemy) ++i;
+    if (i == 10 || !in_heap(enemy, 0x75f0)) return none;
+    uint32_t vtable = LD32(enemy);
+    if (vtable < MAIN_BASE || vtable >= SDK_BASE) return none;
+    uint32_t state = LD32(enemy + 0x1428);
+    if (!in_heap(state, 0x5d6e)) return none;
+    int hp = (int32_t)LD32(state + 0x370), max_hp = (int32_t)LD32(state + 0x374);
+    if (hp <= 0 || max_hp <= 0 || hp > max_hp) return none;
+    uint8_t fight = LD8(state + 0x2c0), tired = LD8(state + 0x505);
+    return (MonsterStatus){
+        .fight = fight == 1 || fight == 2,
+        .rage = LD8(state + 0x518) == 1,      // 0x280658
+        .tired = tired == 2 || tired == 3,   // 0x2805fc
+        .skull = skull_ready(enemy, state, LD8(data + 15), hp, max_hp)
+    };
+}
+
+static void draw_status(ImDrawList *list, MonsterStatus s, float cx, float cy, float width) {
+    if (!(s.fight || s.rage || s.tired || s.skull)) return;
+    float scale = width / 28.f;
+    float x = cx + width * (20.f / 42.f), y = cy + width * (12.f / 42.f);
+    // Bounded phase keeps slow animations smooth after long sessions. The
+    // game clock freezes on pause. No state survives a quest or slot change.
+    float t = (pause_clock_ns() % 12000000000ull) * 1e-9f;
+    if (s.rage) {
+        draw_badge(list, RAGE, x, y, scale, .5f + .5f * sinf(6.2831853f * t));
+    } else if (s.tired) {
+        float p = fmodf(t, 1.5f) / 1.5f;
+        float drop = p < .8f ? p * p / .64f : (1.f - p) * 5.f;
+        draw_badge(list, TIRED, x, y + scale * (4 * drop - 1), scale, 0);
+    } else if (s.fight) {
+        draw_badge(list, FIGHT, x, y, scale, 0);
+    }
+    if (s.skull) {
+        float bob = 1.3f * scale * sinf(3.1415927f * t);
+        draw_badge(list, SKULL, x, cy - width * (20.f / 42.f) + bob, scale, 0);
+    }
+}
+
 int mapassist_begin(const uint8_t *image, size_t size) {
-    // Use the same 16:9 tolerance as the HUD transform in exec.c.
-    if (!(g_render_aspect > 0 && wide - g_render_aspect > .01f) || !supported(image, size)) return -1;
+    if (!supported(image, size)) return -1;
     return igGetForegroundDrawList_Nil()->VtxBuffer.Size;
 }
 
 void mapassist_end(const uint8_t *image, int first) {
-    ImVector_ImDrawVert *vertices = &igGetForegroundDrawList_Nil()->VtxBuffer;
+    ImDrawList *list = igGetForegroundDrawList_Nil();
+    ImVector_ImDrawVert *vertices = &list->VtxBuffer;
+    bool adjust = g_render_aspect > 0 && wide - g_render_aspect > .01f;
     if (vertices->Size <= first || (vertices->Size - first) % 4) return;
 
     // Match device.c's centred presentation, including bars and even-size
@@ -94,6 +169,7 @@ void mapassist_end(const uint8_t *image, int first) {
     // MapAssist stops drawing a slot after three frames but retains its coordinates.
     uint32_t now;
     memcpy(&now, image + FRAME_COUNTER, sizeof now);
+    struct { float x, y, width; } icons[SLOTS] = {0};
     for (int i = first; i < vertices->Size; i += 4) {
         ImDrawVert *v = vertices->Data + i;
         float cx = (v[0].pos.x + v[2].pos.x) / 2, cy = (v[0].pos.y + v[2].pos.y) / 2;
@@ -105,13 +181,29 @@ void mapassist_end(const uint8_t *image, int first) {
             float px = screen.x / 2 + right + (m.x - 640) * scale;
             float py = screen.y / 2 + (m.y - 360) * scale;
             if (!(fabsf(px - cx) < .5f && fabsf(py - cy) < .5f)) continue;
-            float dx = left + m.x * width / 1280 - cx;
-            float dy = top + m.y * height * sy / 720 - cy;
-            for (int k = 0; k < 4; ++k) {
-                v[k].pos.x += dx;
-                v[k].pos.y += dy;
+            float dx = adjust ? left + m.x * width / 1280 - cx : 0;
+            float dy = adjust ? top + m.y * height * sy / 720 - cy : 0;
+            if (adjust) {
+                for (int k = 0; k < 4; ++k) {
+                    v[k].pos.x += dx;
+                    v[k].pos.y += dy;
+                }
+            }
+            // Use the smaller (inner) quad. Never reveal a silhouette or '?'.
+            float w = fabsf(v[2].pos.x - v[0].pos.x);
+            if (m.visibility == 2 && w > 0 && (!icons[j].width || w < icons[j].width)) {
+                icons[j].x = cx + dx;
+                icons[j].y = cy + dy;
+                icons[j].width = w;
             }
             break;
         }
+    }
+    // Appending geometry may reallocate the list. Finish reading all quads first.
+    for (int j = 0; j < SLOTS; ++j) {
+        if (!icons[j].width) continue;
+        uint32_t enemy;
+        memcpy(&enemy, image + MINI_ENEMY + 4 * j, sizeof enemy);
+        draw_status(list, read_status(enemy), icons[j].x, icons[j].y, icons[j].width);
     }
 }

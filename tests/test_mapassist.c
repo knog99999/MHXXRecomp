@@ -2,17 +2,22 @@
 #include <assert.h>
 #define CIMGUI_DEFINE_ENUMS_AND_STRUCTS
 #include "cimgui.h"
-#include "hle.h"
-#undef HLE_FUNC
-#define HLE_FUNC(sym, fn) static void fn(Cpu *c)
-static unsigned char ram[0x30000];
-#undef G2H
-#define G2H(a) ((void *)(ram + (uint32_t)(a)))
+#include "gameplay_ram.h"
 #include "../runtime/forge.c"
+
+enum { MODULE_SIZE = 0x30000 };
+static uint8_t *ram;
 
 uint32_t g_render_size[2] = {1640, 1024}, g_fsr_output[2];
 float g_render_aspect = 1.6f;
 void rt_log(const char *fmt, ...) {}
+
+uint8_t *guest_bytes;
+bool kernel_mapped(uint64_t addr, uint32_t size) {
+    return addr >= HEAP_BASE && addr + size <= HEAP_BASE + 0x20000;
+}
+static uint64_t time_ns;
+uint64_t pause_clock_ns(void) { return time_ns; }
 
 static ImVec2_c pos;
 static void image(ImVec2_c p, float r) {
@@ -61,14 +66,14 @@ static void test_monster_checks(void) {
     for (unsigned i = 0; i < 6; i++) memcpy(ram + sites[i][0], sites[i] + 1, 8);
     assert(!mapassist_fix_pointers(ram, 0x1000));
     ram[0x40] ^= 1;
-    assert(!mapassist_fix_pointers(ram, sizeof ram));
+    assert(!mapassist_fix_pointers(ram, MODULE_SIZE));
     ram[0x40] ^= 1;
     ram[0xd7d4] ^= 1;
-    assert(!mapassist_fix_pointers(ram, sizeof ram));
+    assert(!mapassist_fix_pointers(ram, MODULE_SIZE));
     ram[0xd7d4] ^= 1;
     for (unsigned i = 0; i < 6; i++) assert(!memcmp(ram + sites[i][0], sites[i] + 1, 8));
-    assert(mapassist_fix_pointers(ram, sizeof ram));
-    assert(!mapassist_fix_pointers(ram, sizeof ram));
+    assert(mapassist_fix_pointers(ram, MODULE_SIZE));
+    assert(!mapassist_fix_pointers(ram, MODULE_SIZE));
     for (unsigned i = 0; i < 6; i++) {
         uint32_t pair[2];
         memcpy(pair, ram + sites[i][0], 8);
@@ -77,13 +82,117 @@ static void test_monster_checks(void) {
     }
 }
 
+// Match a revealed marker in slot 7 to the *second* live enemy. Its twin
+// shares the vtable and never enters combat. Exercise actual ImGui geometry.
+typedef struct { float drop_y, skull_y; ImU32 iris; } Sample;
+static Sample badges(bool yellow, bool red, bool blue, bool skull) {
+    igNewFrame();
+    int first = mapassist_begin(ram, MODULE_SIZE);
+    assert(first == 0);
+    image(pos, 25);
+    image(pos, 21);
+    mapassist_end(ram, first);
+    const ImVector_ImDrawVert *v = &igGetForegroundDrawList_Nil()->VtxBuffer;
+    Sample sample = {0};
+    int outlines = 0;
+    bool fight = false, rage = false, tired = false, ready = false;
+    for (int i = 8; i < v->Size; ++i) {
+        ImDrawVert p = v->Data[i];
+        assert(p.pos.x > pos.x && p.pos.x < pos.x + 36);
+        fight |= p.col == 0xff32ceffu;
+        rage |= p.col == 0xff92b3ffu;
+        tired |= p.col == 0xffffca4eu;
+        ready |= p.col == 0xffdef9ffu;
+        if (p.col == 0xff1a1313u) ++outlines;
+        if (p.col == 0xffffca4eu) sample.drop_y = p.pos.y;
+        if (p.col == 0xffdef9ffu) sample.skull_y = p.pos.y;
+        if (p.col == 0xff4050ffu || p.col == 0xff2734c3u) sample.iris = p.col;
+    }
+    assert(fight == yellow && rage == red && tired == blue && ready == skull);
+    assert((outlines > 0) == (yellow || red || blue || skull));
+    igEndFrame();
+    return sample;
+}
+
+static void test_status(void) {
+    enum { quest = HEAP_BASE + 0x1000, data = quest + 0x100, enemies = data + 0x100,
+           twin = HEAP_BASE + 0x2000, enemy = twin + 0x8000, state = enemy + 0x8000,
+           cfg = state + 0x6000, table = cfg + 0x100 };
+    ST32(A_G_SQUEST, quest);
+    ST32(quest + 0x50, 2);
+    ST32(quest + 0xa4, data);
+    ST32(data + 8, 423);
+    ST32(A_G_SENEMY, enemies);
+    ST32(enemies + 0x1c, twin);
+    ST32(enemies + 0x20, enemy);
+    ST32(twin, MAIN_BASE);
+    ST32(enemy, MAIN_BASE);
+    ST32(enemy + 0x1428, state);
+    ST32(enemy + 0x75ec, cfg);
+    ST32(cfg + 0xb4, table);
+    ST8(table + 3, 25);
+    ST8(table + 5, 23);
+    ST8(table + 9, 18);
+    ST16(state + 0x5d6c, 150);
+    ST32(state + 0x374, 1453);
+    ST32(state + 0x370, 364);
+    ST8(state + 0x2c0, 1);
+    uint32_t visibility = 0x27b70 + 0x24, link = 0x142e8 + 7 * 4;
+    memcpy(ram + link, &(uint32_t){enemy}, 4);
+    ram[visibility] = 1;
+    badges(false, false, false, false);
+    ram[visibility] = 2;
+    badges(true, false, false, false);
+    ST32(state + 0x370, 363);
+    ST8(state + 0x505, 2);
+    Sample a = badges(false, false, true, true);
+    time_ns = 500000000;
+    Sample b = badges(false, false, true, true);
+    assert(b.drop_y > a.drop_y && b.skull_y > a.skull_y);
+    assert(b.drop_y == badges(false, false, true, true).drop_y); // paused
+    ST8(state + 0x518, 1);
+    time_ns = 250000000;
+    a = badges(false, true, false, true);
+    time_ns = 750000000;
+    b = badges(false, true, false, true);
+    assert(a.iris != b.iris && a.iris && b.iris);
+    ST16(state + 0x5d6c, 0);
+    badges(false, true, false, false);
+    ST16(state + 0x5d6c, 150);
+    ST8(data + 15, 3);
+    badges(false, true, false, false);
+    ST32(state + 0x370, 300);
+    badges(false, true, false, true);
+    ST8(data + 15, 5);
+    badges(false, true, false, false);
+    ST8(table + 9, 0xff);
+    ST16(state + 0x5d6c, 0);
+    ST32(state + 0x370, 146);
+    badges(false, true, false, false);
+    ST32(state + 0x370, 145);
+    badges(false, true, false, true);
+    ST32(cfg + 0xb4, 0xfffffffcu); // bad data must not activate the fallback
+    badges(false, true, false, false);
+    ST32(state + 0x370, 0);
+    badges(false, false, false, false);
+    ST32(state + 0x370, 1);
+    ST32(enemies + 0x20, 0);
+    badges(false, false, false, false);
+    ST32(enemies + 0x20, enemy);
+    ST32(quest + 0x50, 0x403);
+    badges(false, false, false, false);
+    ram[visibility] = 0;
+}
+
 int main(void) {
+    ram = guest_bytes = calloc(1, 0x4000000);
+    assert(guest_bytes);
     igCreateContext(NULL);
     ImGuiIO *io = igGetIO_Nil();
     io->BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     io->IniFilename = NULL;
 
-    Module module = {.size = sizeof ram};
+    Module module = {.size = MODULE_SIZE};
     nplugins = 3;
     for (int i = 0; i < nplugins; ++i) {
         Plugin *p = &plugins[i];
@@ -112,7 +221,7 @@ int main(void) {
     ram[0x40] ^= 1;
     module.size = 0x1000;
     frame(FORGE_IMGUI_FREE_RENDER, pos.x, pos.y);
-    module.size = sizeof ram;
+    module.size = MODULE_SIZE;
     ram[0x27b70] = 0;
     frame(FORGE_IMGUI_FREE_RENDER, pos.x, pos.y);
     ram[0x27b70] = 1;
@@ -151,10 +260,12 @@ int main(void) {
     io->DisplaySize = (ImVec2_c){1920, 1080};
     pos = (ImVec2_c){1728, 307.5f};
     frame(FORGE_IMGUI_FREE_RENDER, pos.x, pos.y);
+    test_status();
     g_render_aspect = 21.f / 9;
     io->DisplaySize = (ImVec2_c){2520, 1080};
     pos.x = 2028;
     frame(FORGE_IMGUI_FREE_RENDER, pos.x, pos.y);
     igDestroyContext(NULL);
+    free(guest_bytes);
     puts("test-mapassist: OK");
 }
