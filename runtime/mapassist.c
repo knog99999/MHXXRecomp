@@ -92,7 +92,9 @@ static MonsterStatus read_status(uint32_t enemy) {
     MonsterStatus none = {0};
     if (!enemy) return none;
     uint32_t quest = LDG(A_G_SQUEST), enemies = LDG(A_G_SENEMY);
-    if (!in_heap(quest, 0xa8) || LD32(quest + 0x50) != 2 || !in_heap(enemies, 0x44)) return none;
+    // The quest phase is a byte (0x5aaac0). The separate flag at +0x52
+    // can change in HP checks (0x5ab638, 0x5ab6b8) during a hunt.
+    if (!in_heap(quest, 0xa8) || LD8(quest + 0x50) != 2 || !in_heap(enemies, 0x44)) return none;
     uint32_t data = LD32(quest + 0xa4);
     if (!in_heap(data, 16) || !LD32(data + 8)) return none;
     unsigned i = 0;

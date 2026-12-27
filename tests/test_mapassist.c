@@ -179,6 +179,21 @@ static void test_status(void) {
     ST32(enemies + 0x20, 0);
     badges(false, false, false, false);
     ST32(enemies + 0x20, enemy);
+    // Quest phase is one byte. Neighbouring flags can change while a
+    // monster is weak; neither its marker nor its combat state should vanish.
+    ST32(cfg + 0xb4, table);
+    ST8(data + 15, 3);
+    ST8(table + 5, 30);
+    ST16(state + 0x5d6c, 150);
+    ST32(state + 0x374, 1843);
+    ST32(state + 0x370, 553);
+    ST32(quest + 0x50, 0x10002);
+    badges(false, true, false, false);
+    ST32(state + 0x370, 552);
+    badges(false, true, false, true);
+    ST8(state + 0x518, 0);
+    ST32(quest + 0x50, 0x20402);
+    badges(false, false, true, true);
     ST32(quest + 0x50, 0x403);
     badges(false, false, false, false);
     ram[visibility] = 0;
