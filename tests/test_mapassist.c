@@ -184,6 +184,51 @@ static void test_status(void) {
     ram[visibility] = 0;
 }
 
+static unsigned sheet_reads;
+uint8_t *gametex_member(const char *arc, const char *name, uint32_t *size) {
+    assert(!strcmp(arc, "nativeNX/arc/resident.arc") && strstr(name, "micon01"));
+    const uint32_t header[] = {0x00584554, 0x200080a0, 0x10008001, 0x11701, 0x40000, 0};
+    *size = sizeof header + 0x40000;
+    uint8_t *t = malloc(*size);
+    assert(t);
+    memcpy(t, header, sizeof header);
+    memset(t + sizeof header, 0x5a, 0x40000);
+    ++sheet_reads;
+    return t;
+}
+
+uint32_t hle_alloc(uint32_t size) {
+    assert(size == 0x80400);
+    return HLE_HEAP;
+}
+
+static void test_second_sheet(void) {
+    igNewFrame();
+    ST32(0x279a0, 1);
+    ST32(0x279a4, 6); // Khezu: no additional sheet required
+    ST32(0x27d38, 0x11110000);
+    mapassist_begin(ram, MODULE_SIZE);
+    assert(!sheet_reads);
+    ST32(0x279a4, 124); // Giadrome in Village quest 705
+    mapassist_begin(ram, 0x27d34);
+    assert(!sheet_reads);
+    mapassist_begin(ram, MODULE_SIZE);
+    uint32_t view = LD32(0x27d34);
+    assert(view == HLE_HEAP && sheet_reads == 1);
+    uint32_t desc = LD32(LD32(view + 0x28) + 0xd0);
+    assert(LD32(desc + 0x30) == 0x44 && LD32(desc + 0x1d0) == 0x80000);
+    assert(LD32(desc + 0x1e8) == 512 && LD32(desc + 0x1ec) == 1024);
+    uint32_t pixels = LD32(desc + 0x1c4);
+    for (uint32_t i = 0; i < 0x40000; ++i) {
+        assert(LD8(pixels + i) == 0x5a);
+        assert(!LD8(pixels + 0x40000 + i));
+    }
+    ST32(0x27d34, 0x22220000); // HUD has populated the original short texture
+    mapassist_begin(ram, MODULE_SIZE);
+    assert(LD32(0x27d34) == view && LD32(0x27d38) == 0x11110000 && sheet_reads == 1);
+    igEndFrame();
+}
+
 int main(void) {
     ram = guest_bytes = calloc(1, 0x4000000);
     assert(guest_bytes);
@@ -265,6 +310,7 @@ int main(void) {
     io->DisplaySize = (ImVec2_c){2520, 1080};
     pos.x = 2028;
     frame(FORGE_IMGUI_FREE_RENDER, pos.x, pos.y);
+    test_second_sheet();
     igDestroyContext(NULL);
     free(guest_bytes);
     puts("test-mapassist: OK");

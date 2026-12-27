@@ -3,6 +3,7 @@
 // Only move the plugin's own minimap quads. Its large map, the game and other
 // plugins sharing the same foreground draw list must keep their coordinates.
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #define CIMGUI_NO_EXPORT
 #define CIMGUI_DEFINE_ENUMS_AND_STRUCTS
@@ -134,8 +135,63 @@ static void draw_status(ImDrawList *list, MonsterStatus s, float cx, float cy, f
     }
 }
 
-int mapassist_begin(const uint8_t *image, size_t size) {
+// MapAssist 1.0 uses 7 x 14 tiles per sheet and 1024-high texture UVs even
+// for micon01. MHXX stores the second sheet at half height. Present the
+// plugin with a private, zero-padded BC3 view; leave game resources untouched.
+// Both images use 16-GOB block height, so the upper 512 rows are contiguous.
+static uint32_t second_sheet(void) {
+    uint32_t n = 0;
+    uint8_t *tex = gametex_member("nativeNX/arc/resident.arc", "GUI\\99_texture\\HD_cmn_micon01_BM_MQ_NOMIP", &n);
+    // Single-layer 512x512 BC3 TEX, one level, no offset past the table.
+    static const uint32_t header[] = {0x00584554, 0x200080a0, 0x10008001, 0x11701, 0x40000, 0};
+    if (!tex || n != sizeof header + 0x40000 || memcmp(tex, header, sizeof header)) {
+        free(tex);
+        return 0;
+    }
+
+    // The plugin reads sprite -> texture -> descriptor. Keep a stable pixel
+    // address across quests so its own texture cache and outline renderer work.
+    uint32_t sprite = hle_alloc(0x400 + 0x80000); // zeroed, transparent BC3 padding
+    uint32_t texture = sprite + 0x40, desc = sprite + 0x140, pixels = sprite + 0x400;
+    ST32(sprite + 0x28, texture);
+    ST32(texture + 0xd0, desc);
+    ST32(desc + 0x30, 0x44);
+    ST32(desc + 0x1c4, pixels);
+    ST32(desc + 0x1d0, 0x80000);
+    ST32(desc + 0x1e8, 512);
+    ST32(desc + 0x1ec, 1024);
+    memcpy(G2H(pixels), tex + sizeof header, 0x40000);
+    free(tex);
+    return sprite;
+}
+
+static void prepare_sheet(uint8_t *image, size_t size) {
+    enum { COUNT = 0x279a0, TILES = 0x279a4, SECOND = 0x27d34 };
+    static uint32_t sheet;
+    static bool tried;
+    if (size < SECOND + 4 || (tried && !sheet)) return;
+    uint32_t count;
+    memcpy(&count, image + COUNT, 4);
+    if (count > SLOTS) return;
+    for (uint32_t j = 0; j < count; ++j) {
+        uint32_t tile;
+        memcpy(&tile, image + TILES + 4 * j, 4);
+        if (tile < 98 || tile >= 98 + 49) continue;
+        if (!tried) {
+            tried = true;
+            sheet = second_sheet();
+            LOG("[forge] MapAssist: MHXX second icon sheet %s\n", sheet ? "ready" : "unavailable");
+        }
+        // The HUD rebinds this slot when changing targets. This only supplies
+        // the image; the plugin remains responsible for visibility and identity.
+        if (sheet) memcpy(image + SECOND, &sheet, 4);
+        break;
+    }
+}
+
+int mapassist_begin(uint8_t *image, size_t size) {
     if (!supported(image, size)) return -1;
+    prepare_sheet(image, size);
     return igGetForegroundDrawList_Nil()->VtxBuffer.Size;
 }
 
