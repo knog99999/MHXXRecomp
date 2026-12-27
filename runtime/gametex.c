@@ -10,6 +10,7 @@
 #include <zlib.h>
 
 #include "rt.h"
+#include "forge.h"
 #include "nvn/bcn.h"
 #include "nvn/tegra.h"
 #include "romfs.h"
@@ -83,6 +84,18 @@ static uint8_t *decode(const uint8_t *t, uint32_t n, uint32_t *ow, uint32_t *oh)
     return px;
 }
 
+uint8_t *gametex_member(const char *arc, const char *name, uint32_t *size) {
+    const char *path = romfs_host_path(arc);
+    SDL_IOStream *io = path ? SDL_IOFromFile(path, "rb") : NULL;
+    Sint64 n = io ? SDL_GetIOSize(io) : -1;
+    uint8_t *a = n > 12 ? malloc((size_t)n) : NULL;
+    bool ok = a && SDL_ReadIO(io, a, (size_t)n) == (size_t)n;
+    if (io) SDL_CloseIO(io);
+    uint8_t *t = ok ? member(a, (long)n, name, size) : NULL;
+    free(a);
+    return t;
+}
+
 #define MAX_GAMETEX 16
 static struct { char key[200]; void *tex; uint32_t w, h; } loaded[MAX_GAMETEX];
 static int nloaded;
@@ -95,16 +108,10 @@ int gametex_load(const char *arc, const char *name, uint32_t *w, uint32_t *h) {
     for (int i = 0; i < nloaded; i++)
         if (!strcmp(loaded[i].key, key)) return *w = loaded[i].w, *h = loaded[i].h, i + 1;
     if (nloaded == MAX_GAMETEX) return 0;
-    const char *path = romfs_host_path(arc);
-    SDL_IOStream *io = path ? SDL_IOFromFile(path, "rb") : NULL;
-    Sint64 n = io ? SDL_GetIOSize(io) : -1;
-    uint8_t *a = n > 12 ? malloc((size_t)n) : NULL;
-    bool ok = a && SDL_ReadIO(io, a, (size_t)n) == (size_t)n;
-    if (io) SDL_CloseIO(io);
     uint32_t tn = 0, tw = 0, th = 0;
-    uint8_t *t = ok ? member(a, (long)n, name, &tn) : NULL;
+    uint8_t *t = gametex_member(arc, name, &tn);
     uint8_t *px = t ? decode(t, tn, &tw, &th) : NULL;
-    free(t), free(a);
+    free(t);
     void *tex = px ? overlay_user_texture(px, (int)tw, (int)th) : NULL;
     free(px);
     LOG("[gametex] %s %s: %s (%ux%u)\n", arc, name, tex ? "loaded" : "not found / not decoded", tw, th);

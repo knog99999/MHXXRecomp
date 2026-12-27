@@ -22,9 +22,12 @@ bool forge_plugins_have(int which);                  // a started plugin has tha
 int forge_plugin_titles(const char **out, int max);  // the started plugins' names (their own, else the file's)
 void forge_test_hook(uint32_t target);  // (debug) a plugin-style hook on target (MHGU_FORGE_TESTHOOK, "testhook")
 
+// gametex.c: owned TEX member from the active game or mod archive. Free after use.
+uint8_t *gametex_member(const char *arc, const char *name, uint32_t *size);
+
 // mapassist.c: translate monster pointer checks at load, adjust minimap geometry at draw time.
 bool mapassist_fix_pointers(uint8_t *image, size_t size);
-int mapassist_begin(const uint8_t *image, size_t size);
+int mapassist_begin(uint8_t *image, size_t size);
 void mapassist_end(const uint8_t *image, int first);
 
 // compendium.c: native drawing for known MHGU Utility releases.
