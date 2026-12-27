@@ -156,6 +156,23 @@ static void test_status(void) {
     time_ns = 750000000;
     b = badges(false, true, false, true);
     assert(a.iris != b.iris && a.iris && b.iris);
+    // Overlap began at 250 ms. The skull stays independent on both sides
+    // of each switch, and a paused clock holds the current badge.
+    time_ns = 1249999999;
+    badges(false, true, false, true);
+    time_ns = 1250000000;
+    a = badges(false, false, true, true);
+    assert(a.drop_y == badges(false, false, true, true).drop_y);
+    time_ns = 2249999999;
+    badges(false, false, true, true);
+    time_ns = 2250000000;
+    badges(false, true, false, true);
+    time_ns = 3250000000;
+    badges(false, false, true, true);
+    ST8(state + 0x505, 0);
+    badges(false, true, false, true);
+    ST8(state + 0x505, 2);
+    badges(false, true, false, true); // fresh overlap starts with rage
     ST16(state + 0x5d6c, 0);
     badges(false, true, false, false);
     ST16(state + 0x5d6c, 150);

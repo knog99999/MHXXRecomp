@@ -115,17 +115,27 @@ static MonsterStatus read_status(uint32_t enemy) {
     };
 }
 
-static void draw_status(ImDrawList *list, MonsterStatus s, float cx, float cy, float width) {
+typedef struct { uint32_t enemy; uint64_t start; } Overlap;
+
+static void draw_status(ImDrawList *list, MonsterStatus s, Overlap *cycle, uint32_t enemy,
+                        float cx, float cy, float width) {
+    if (!s.rage || !s.tired) cycle->enemy = 0;
     if (!(s.fight || s.rage || s.tired || s.skull)) return;
     float scale = width / 28.f;
     float x = cx + width * (20.f / 42.f), y = cy + width * (12.f / 42.f);
-    // Bounded phase keeps slow animations smooth after long sessions. The
-    // game clock freezes on pause. No state survives a quest or slot change.
-    float t = (pause_clock_ns() % 12000000000ull) * 1e-9f;
-    if (s.rage) {
+    // Give each overlapping state a full second, starting with the red eye.
+    // The same pausable clock drives both the switch and the animations.
+    uint64_t now = pause_clock_ns();
+    float t = (now % 12000000000ull) * 1e-9f;
+    uint64_t phase = 0;
+    if (s.rage && s.tired) {
+        if (cycle->enemy != enemy) *cycle = (Overlap){enemy, now};
+        phase = (now - cycle->start) % 2000000000ull;
+    }
+    if (s.rage && phase < 1000000000ull) {
         draw_badge(list, RAGE, x, y, scale, .5f + .5f * sinf(6.2831853f * t));
     } else if (s.tired) {
-        float p = fmodf(t, 1.5f) / 1.5f;
+        float p = s.rage ? (phase - 1000000000ull) * 1e-9f : fmodf(t, 1.5f) / 1.5f;
         float drop = p < .8f ? p * p / .64f : (1.f - p) * 5.f;
         draw_badge(list, TIRED, x, y + scale * (4 * drop - 1), scale, 0);
     } else if (s.fight) {
@@ -258,10 +268,14 @@ void mapassist_end(const uint8_t *image, int first) {
         }
     }
     // Appending geometry may reallocate the list. Finish reading all quads first.
+    static Overlap cycles[SLOTS];
     for (int j = 0; j < SLOTS; ++j) {
-        if (!icons[j].width) continue;
+        if (!icons[j].width) {
+            cycles[j].enemy = 0;
+            continue;
+        }
         uint32_t enemy;
         memcpy(&enemy, image + MINI_ENEMY + 4 * j, sizeof enemy);
-        draw_status(list, read_status(enemy), icons[j].x, icons[j].y, icons[j].width);
+        draw_status(list, read_status(enemy), &cycles[j], enemy, icons[j].x, icons[j].y, icons[j].width);
     }
 }
