@@ -151,12 +151,15 @@ static void draw_status(ImDrawList *list, MonsterStatus s, Overlap *cycle, uint3
 // for micon01. MHXX stores the second sheet at half height. Present the
 // plugin with a private, zero-padded BC3 view; leave game resources untouched.
 // Both images use 16-GOB block height, so the upper 512 rows are contiguous.
-static uint32_t second_sheet(void) {
+static uint32_t icon_sheet(bool second) {
     uint32_t n = 0;
-    uint8_t *tex = gametex_member("nativeNX/arc/resident.arc", "GUI\\99_texture\\HD_cmn_micon01_BM_MQ_NOMIP", &n);
-    // Single-layer 512x512 BC3 TEX, one level, no offset past the table.
-    static const uint32_t header[] = {0x00584554, 0x200080a0, 0x10008001, 0x11701, 0x40000, 0};
-    if (!tex || n != sizeof header + 0x40000 || memcmp(tex, header, sizeof header)) {
+    const char *name = second ? "GUI\\99_texture\\HD_cmn_micon01_BM_MQ_NOMIP"
+                              : "GUI\\99_texture\\HD_cmn_micon00_BM_MQ_NOMIP";
+    uint8_t *tex = gametex_member("nativeNX/arc/resident.arc", name, &n);
+    // Single-layer 512x512 or 512x1024 BC3 TEX, one level, no offset past the table.
+    uint32_t bytes = second ? 0x40000 : 0x80000;
+    const uint32_t header[] = {0x00584554, 0x200080a0, second ? 0x10008001 : 0x20008001, 0x11701, bytes, 0};
+    if (!tex || n != sizeof header + bytes || memcmp(tex, header, sizeof header)) {
         free(tex);
         return 0;
     }
@@ -172,16 +175,16 @@ static uint32_t second_sheet(void) {
     ST32(desc + 0x1d0, 0x80000);
     ST32(desc + 0x1e8, 512);
     ST32(desc + 0x1ec, 1024);
-    memcpy(G2H(pixels), tex + sizeof header, 0x40000);
+    memcpy(G2H(pixels), tex + sizeof header, bytes);
     free(tex);
     return sprite;
 }
 
 static void prepare_sheet(uint8_t *image, size_t size) {
-    enum { COUNT = 0x279a0, TILES = 0x279a4, SECOND = 0x27d34 };
-    static uint32_t sheet;
-    static bool tried;
-    if (size < SECOND + 4 || (tried && !sheet)) return;
+    enum { COUNT = 0x279a0, TILES = 0x279a4, TARGET = 0x27d2c, SECOND = 0x27d34, FIRST = 0x27d38 };
+    static uint32_t sheet, fallback;
+    static bool tried, tried_first;
+    if (size < FIRST + 4 || (tried && !sheet)) return;
     uint32_t count;
     memcpy(&count, image + COUNT, 4);
     if (count > SLOTS) return;
@@ -191,12 +194,30 @@ static void prepare_sheet(uint8_t *image, size_t size) {
         if (tile < 98 || tile >= 98 + 49) continue;
         if (!tried) {
             tried = true;
-            sheet = second_sheet();
+            sheet = icon_sheet(true);
             LOG("[forge] MapAssist: MHXX second icon sheet %s\n", sheet ? "ready" : "unavailable");
         }
         // The HUD rebinds this slot when changing targets. This only supplies
         // the image; the plugin remains responsible for visibility and identity.
-        if (sheet) memcpy(image + SECOND, &sheet, 4);
+        if (!sheet) return;
+        memcpy(image + SECOND, &sheet, 4);
+
+        // MapAssist checks micon00 even for tiles on micon01. When the
+        // monster scan wins the race with the HUD (e.g. Barroth, quest 717),
+        // only micon01 is bound. Never replace an existing first sheet.
+        // Wait for panel discovery. A nonzero FIRST disables the plugin's
+        // own lookup of the target sprite at 0x54c4.
+        uint32_t first, target;
+        memcpy(&first, image + FIRST, 4);
+        memcpy(&target, image + TARGET, 4);
+        if (target && !first) {
+            if (!tried_first) {
+                tried_first = true;
+                fallback = icon_sheet(false);
+                LOG("[forge] MapAssist: MHXX first icon sheet fallback %s\n", fallback ? "ready" : "unavailable");
+            }
+            if (fallback) memcpy(image + FIRST, &fallback, 4);
+        }
         break;
     }
 }

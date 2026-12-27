@@ -218,20 +218,25 @@ static void test_status(void) {
 
 static unsigned sheet_reads;
 uint8_t *gametex_member(const char *arc, const char *name, uint32_t *size) {
-    assert(!strcmp(arc, "nativeNX/arc/resident.arc") && strstr(name, "micon01"));
-    const uint32_t header[] = {0x00584554, 0x200080a0, 0x10008001, 0x11701, 0x40000, 0};
-    *size = sizeof header + 0x40000;
+    assert(!strcmp(arc, "nativeNX/arc/resident.arc"));
+    bool base = strstr(name, "micon00") != NULL;
+    assert(base || strstr(name, "micon01"));
+    const uint32_t header[] = {0x00584554, 0x200080a0, base ? 0x20008001 : 0x10008001,
+                               0x11701, base ? 0x80000 : 0x40000, 0};
+    *size = sizeof header + header[4];
     uint8_t *t = malloc(*size);
     assert(t);
     memcpy(t, header, sizeof header);
-    memset(t + sizeof header, 0x5a, 0x40000);
+    memset(t + sizeof header, base ? 0x77 : 0x5a, header[4]);
     ++sheet_reads;
     return t;
 }
 
 uint32_t hle_alloc(uint32_t size) {
     assert(size == 0x80400);
-    return HLE_HEAP;
+    static unsigned allocated;
+    assert(allocated < 2);
+    return HLE_HEAP + allocated++ * size;
 }
 
 static void test_second_sheet(void) {
@@ -258,6 +263,27 @@ static void test_second_sheet(void) {
     ST32(0x27d34, 0x22220000); // HUD has populated the original short texture
     mapassist_begin(ram, MODULE_SIZE);
     assert(LD32(0x27d34) == view && LD32(0x27d38) == 0x11110000 && sheet_reads == 1);
+    // Quest 717: the HUD binds Barroth's second sheet before it ever
+    // supplies the first. MapAssist requires both to replace the marker.
+    ST32(0x279a4, 126);
+    ST32(0x27d38, 0);
+    mapassist_begin(ram, 0x27d38);
+    assert(!LD32(0x27d38) && sheet_reads == 1);
+    mapassist_begin(ram, MODULE_SIZE);
+    assert(!LD32(0x27d38) && sheet_reads == 1); // let the HUD find its target
+    ST32(0x27d2c, 0x44440000);
+    mapassist_begin(ram, MODULE_SIZE);
+    uint32_t base = LD32(0x27d38);
+    assert(base && base != view && LD32(0x27d34) == view && sheet_reads == 2);
+    desc = LD32(LD32(base + 0x28) + 0xd0);
+    pixels = LD32(desc + 0x1c4);
+    assert(LD32(desc + 0x1ec) == 1024 && LD8(pixels + 0x7ffff) == 0x77);
+    ST32(0x27d38, 0);
+    mapassist_begin(ram, MODULE_SIZE);
+    assert(LD32(0x27d38) == base && sheet_reads == 2);
+    ST32(0x27d38, 0x33330000);
+    mapassist_begin(ram, MODULE_SIZE);
+    assert(LD32(0x27d38) == 0x33330000 && sheet_reads == 2);
     igEndFrame();
 }
 
